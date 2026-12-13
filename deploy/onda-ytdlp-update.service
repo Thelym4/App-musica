@@ -1,0 +1,6 @@
+[Unit]
+Description=Actualiza yt-dlp (YouTube cambia a menudo y necesita la última versión)
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'before=$(/opt/onda/.venv/bin/pip show yt-dlp | grep ^Version); /opt/onda/.venv/bin/pip install -q -U "yt-dlp[default]"; after=$(/opt/onda/.venv/bin/pip show yt-dlp | grep ^Version); [ "$before" = "$after" ] || systemctl restart onda'

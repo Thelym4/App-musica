@@ -1,0 +1,13 @@
+services:
+  onda:
+    build: .
+    container_name: onda
+    restart: unless-stopped
+    ports:
+      - "8800:8800"
+    environment:
+      ONDA_PASSWORD: "cambia-esta-contraseña"
+      ONDA_AUDIO_FORMAT: opus
+    volumes:
+      - ./music:/music
+      - ./data:/data

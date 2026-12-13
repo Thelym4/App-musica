@@ -265,7 +265,8 @@ class DownloadManager:
                     self._update(job_id, message=f"Probando otra fuente ({label})…", progress=0)
                     if label == "YouTube" and ("Sign in" in str(e) or "429" in str(e)):
                         break  # YouTube nos está bloqueando: no insistir, pasar a SoundCloud
-        raise RuntimeError(f"No se pudo descargar «{query}». " + " | ".join(errors[-2:])[:400])
+        unique = list(dict.fromkeys(e.replace("ERROR: ", "") for e in errors))
+        raise RuntimeError(f"No se pudo descargar «{query}». " + " | ".join(unique[-2:])[:400])
 
     def _attempt(self, job, src, hint, link_existing, expected_duration) -> None:
         workdir = Path(tempfile.mkdtemp(prefix=f"job{job['id']}_", dir=TMP_DIR))

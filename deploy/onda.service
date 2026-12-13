@@ -1,0 +1,22 @@
+[Unit]
+Description=Onda - servidor de música personal
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=onda
+Group=onda
+EnvironmentFile=/etc/onda.env
+WorkingDirectory=/opt/onda/server
+Environment=PATH=/opt/onda/.venv/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/opt/onda/.venv/bin/python -m app.main
+Restart=on-failure
+RestartSec=5
+# Endurecimiento
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
