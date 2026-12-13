@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "space.thelym.onda",
+      "sha256_cert_fingerprints": [
+        "BF:A8:D2:F0:B4:19:9E:6B:82:CB:6E:57:64:31:E5:4C:F4:09:3C:AC:F1:49:4D:35:F6:DF:55:DE:33:3F:B7:36"
+      ]
+    }
+  }
+]

@@ -1,0 +1,60 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Dominio del servidor Onda. Cámbialo aquí si usas otro y vuelve a compilar.
+def ondaHost = project.findProperty('ondaHost') ?: 'onda.thelym.space'
+
+// La clave de firma NO se guarda en el repositorio (es público): va en android/keystore.properties
+def keystoreProps = new Properties()
+def keystoreFile = rootProject.file('keystore.properties')
+if (keystoreFile.exists()) keystoreFile.withInputStream { keystoreProps.load(it) }
+
+android {
+    namespace 'space.thelym.onda'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'space.thelym.onda'
+        minSdk 24
+        targetSdk 36
+        versionCode 1
+        versionName '1.0.0'
+        resValue 'string', 'hostName', ondaHost
+        resValue 'string', 'launchUrl', "https://${ondaHost}/"
+        // Las comillas van escapadas (\") para que Android no las elimine del recurso
+        def q = '\\"'
+        resValue 'string', 'shareTarget',
+            "{${q}action${q}:${q}https://${ondaHost}/share${q},${q}method${q}:${q}GET${q},${q}params${q}:{${q}title${q}:${q}title${q},${q}text${q}:${q}text${q},${q}url${q}:${q}url${q}}}"
+        resValue 'string', 'assetStatements',
+            "[{${q}relation${q}:[${q}delegate_permission/common.handle_all_urls${q}],${q}target${q}:{${q}namespace${q}:${q}web${q},${q}site${q}:${q}https://${ondaHost}${q}}}]"
+        manifestPlaceholders = [hostName: ondaHost]
+    }
+
+    signingConfigs {
+        release {
+            if (keystoreProps['storeFile']) {
+                storeFile rootProject.file(keystoreProps['storeFile'])
+                storePassword keystoreProps['storePassword']
+                keyAlias keystoreProps['keyAlias']
+                keyPassword keystoreProps['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (keystoreProps['storeFile']) signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.6.2'
+}

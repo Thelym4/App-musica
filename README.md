@@ -103,29 +103,57 @@ docker compose up -d --build
 
 En un CT de Proxmox, Docker necesita activar *nesting* y *keyctl* en las opciones del contenedor; por eso se recomienda la instalación directa.
 
-## 📱 Instalar la app en Android y Windows 11 (y acceso desde fuera de casa)
+## 🌍 Dominio propio: onda.thelym.space (HTTPS + IP dinámica)
 
-Para instalar Onda como app (icono propio, pantalla completa, **Compartir → Onda**) el navegador exige **HTTPS**. Lo más sencillo es **Tailscale**, que además te da acceso desde fuera de casa sin abrir puertos:
+Después de `install.sh`, dentro del CT:
 
 ```bash
-# Dentro del CT
-curl -fsSL https://tailscale.com/install.sh | sh
-tailscale up
-tailscale serve --bg 8800
+sudo bash deploy/setup-domain.sh
 ```
 
-Te dará una dirección tipo `https://onda.tu-red.ts.net`. Instala Tailscale en el móvil y en el PC con la misma cuenta y abre esa dirección:
+El script:
 
-- **Android (Chrome)**: menú ⋮ → **Instalar aplicación**.
-- **Windows 11 (Edge o Chrome)**: icono de instalar en la barra de direcciones. Aparecerá en el menú Inicio y funcionan las teclas multimedia.
+1. **Configura el DNS dinámico**: cada vez que se enciende el servidor (y cada 5 minutos) comprueba tu IP pública y, si ha cambiado, actualiza `onda.thelym.space`. Proveedores:
+   - **GoDaddy** (API key + secret de <https://developer.godaddy.com/keys>, tipo *Production*). ⚠️ GoDaddy solo deja usar su API a cuentas con 10+ dominios; si te da error 403, usa la opción siguiente.
+   - **DuckDNS** (gratis, recomendado si GoDaddy falla): creas `algo.duckdns.org` y en el panel DNS de GoDaddy añades **una sola vez** un registro `CNAME  onda → algo.duckdns.org`. El servidor actualiza DuckDNS y GoDaddy no se vuelve a tocar.
+   - **Cloudflare**, si mueves los DNS de `thelym.space` allí.
+2. **Instala Caddy**, que consigue y renueva solo el certificado HTTPS de Let's Encrypt.
 
-> En un CT sin privilegios, Tailscale necesita acceso a `/dev/net/tun`. Si `tailscale up` falla, añade esto a `/etc/pve/lxc/105.conf` en el host y reinicia el CT:
-> ```
-> lxc.cgroup2.devices.allow: c 10:200 rwm
-> lxc.mount.entry: /dev/net/tun dev/net/tun none bind,create=file
-> ```
+**En tu router** redirige los puertos TCP **80 y 443** a la IP del CT.
 
-Alternativa: un proxy inverso con certificado (Caddy, Nginx Proxy Manager…) apuntando a `http://IP-DEL-CT:8800`.
+- Si tu operador usa **CGNAT** (la IP WAN del router no coincide con tu IP pública), no podrás abrir puertos: pide una IP pública a tu operador (suele ser gratis) o usa Cloudflare Tunnel.
+- Si desde casa `https://onda.thelym.space` no carga pero desde los datos móviles sí, tu router no soporta *NAT loopback*: añade `onda.thelym.space` apuntando a la IP local del CT en el DNS de tu red (por ejemplo, en Pi-hole o en el router).
+
+Comprobaciones: `journalctl -u onda-ddns` (DNS) · `journalctl -u caddy -f` (certificado).
+
+## 📱 App de Android
+
+La app (`Onda-x.y.z.apk`) es una **Trusted Web Activity**: Onda a pantalla completa con el motor de Chrome. Tiene música en segundo plano, controles en la pantalla de bloqueo y en la notificación, y aparece en **Compartir → Onda** dentro de YouTube, Spotify y SoundCloud. Se conecta a `https://onda.thelym.space`.
+
+1. Copia el APK al móvil y ábrelo (Android pedirá permitir «instalar apps desconocidas»).
+2. Necesitas **Google Chrome** instalado y actualizado (o cualquier navegador compatible con TWA).
+3. La primera vez verás una barra de dirección arriba hasta que Android verifique el dominio. Para eso el servidor publica `/.well-known/assetlinks.json` con la huella de la firma de la app. Una vez verificado, se ve a pantalla completa.
+
+**Compilar la app** (necesita JDK 17+ y el SDK de Android):
+
+```bash
+cd android
+# keystore.properties y el .jks NO se suben a GitHub (repositorio público)
+./gradlew assembleRelease            # o: ./gradlew assembleRelease -PondaHost=otro.dominio.com
+# → app/build/outputs/apk/release/app-release.apk
+```
+
+Si cambias la clave de firma, actualiza la huella en `client/public/.well-known/assetlinks.json`.
+
+## 💻 Windows 11
+
+Abre `https://onda.thelym.space` en **Edge o Chrome** y pulsa el icono de **Instalar** en la barra de direcciones. Onda aparecerá en el menú Inicio como una app más y funcionan las teclas multimedia.
+
+**Alternativa sin abrir puertos — Tailscale:** `tailscale serve --bg 8800` dentro del CT te da una dirección `https://…ts.net` privada (necesitas Tailscale en cada dispositivo). En un CT sin privilegios, Tailscale necesita `/dev/net/tun`: añade al `/etc/pve/lxc/ID.conf` del host:
+```
+lxc.cgroup2.devices.allow: c 10:200 rwm
+lxc.mount.entry: /dev/net/tun dev/net/tun none bind,create=file
+```
 
 ## 🧱 Arquitectura
 
@@ -137,7 +165,8 @@ client/           Svelte 5 + Vite, PWA (~62 KB comprimido)
   src/lib/backgrounds/  Escenas animadas de cada tema (canvas)
   src/lib/visualizers.js Visualizadores
   src/lib/analysis.js    Análisis de audio y detección de beats (Web Audio API)
-deploy/           Instalador, servicios systemd
+deploy/           Instalador, servicios systemd, DNS dinámico y HTTPS (Caddy)
+android/          App de Android (Trusted Web Activity)
 ```
 
 Desarrollo local: `cd server && python -m app.main` y en otra terminal `cd client && npm install && npm run dev` (la interfaz en http://localhost:5173 usa la API del puerto 8800).

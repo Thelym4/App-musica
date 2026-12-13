@@ -29,7 +29,7 @@ deno --version | head -1
 say "Creando usuario y carpetas"
 id onda >/dev/null 2>&1 || useradd --system --home "$DATA_DIR" --shell /usr/sbin/nologin onda
 mkdir -p "$APP_DIR" "$DATA_DIR" "$MUSIC_DIR"
-rsync -a --delete --exclude node_modules --exclude .git --exclude 'client/dist' --exclude '.venv' "$SRC_DIR"/ "$APP_DIR"/
+rsync -a --delete --exclude node_modules --exclude .git --exclude android --exclude 'client/dist' --exclude '.venv' "$SRC_DIR"/ "$APP_DIR"/
 
 say "Preparando Node.js (solo para compilar la interfaz)"
 NODE_BIN="$APP_DIR/.node/bin"
@@ -96,5 +96,5 @@ echo "  Abre:        http://$IP:$PORT"
 echo "  Música en:   $MUSIC_DIR"
 echo "  Registros:   journalctl -u onda -f"
 echo
-echo "  Para instalarla como app en Android/Windows necesitas HTTPS: mira la sección"
-echo "  «Acceso desde fuera y HTTPS» del README (Tailscale lo hace en 2 comandos)."
+echo "  Siguiente paso (dominio + HTTPS, necesario para la app de Android/Windows):"
+echo "     sudo bash deploy/setup-domain.sh"
