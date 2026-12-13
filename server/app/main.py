@@ -44,13 +44,13 @@ def login(body: LoginIn, request: Request, response: Response):
         auth.COOKIE_NAME, auth.make_token(), max_age=auth.SESSION_DAYS * 86400, httponly=True,
         samesite="lax", secure=request.url.scheme == "https",
     )
-    return {"ok": True}
+    return {"ok": True, "app": "onda"}
 
 
 @app.post("/api/auth/logout")
 def logout(response: Response):
     response.delete_cookie(auth.COOKIE_NAME)
-    return {"ok": True}
+    return {"ok": True, "app": "onda"}
 
 
 @app.get("/api/auth/me")
@@ -61,7 +61,7 @@ def me(request: Request):
 
 @app.get("/api/health")
 def health():
-    return {"ok": True}
+    return {"ok": True, "app": "onda"}
 
 
 app.include_router(library.router)

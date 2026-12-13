@@ -1,6 +1,7 @@
 // Reproductor: cola, aleatorio, repetición, Media Session (pantalla de bloqueo), estadísticas y análisis de audio.
 import { api, coverUrl, streamUrl } from './api.js';
 import { analysis, attachAnalyser } from './analysis.js';
+import { isNative, nativeCall } from './native.js';
 import { settings } from './settings.svelte.js';
 
 const STORE = 'onda:player';
@@ -47,6 +48,7 @@ class Player {
       this.playing = false;
       analysis.active = false;
       this.#persist();
+      this.#syncNative();
     });
     a.addEventListener('waiting', () => (this.loading = true));
     a.addEventListener('playing', () => (this.loading = false));
@@ -54,7 +56,9 @@ class Player {
     a.addEventListener('loadedmetadata', () => {
       this.duration = a.duration;
       this.#updatePosition();
+      this.#updateSession();
     });
+    a.addEventListener('seeked', () => this.#syncNative());
     a.addEventListener('progress', () => {
       if (a.buffered.length) this.buffered = a.buffered.end(a.buffered.length - 1);
     });
@@ -67,6 +71,7 @@ class Player {
       setTimeout(() => (this.error = null), 4000);
     });
     this.#setupMediaSession();
+    this.#setupNative();
     this.#restore();
     window.addEventListener('beforeunload', () => this.#persist());
   }
@@ -314,7 +319,7 @@ class Player {
   }
 
   #setupMediaSession() {
-    if (!('mediaSession' in navigator)) return;
+    if (isNative || !('mediaSession' in navigator)) return;
     const ms = navigator.mediaSession;
     const handlers = {
       play: () => this.play(),
@@ -333,7 +338,38 @@ class Player {
     }
   }
 
+  // Órdenes que llegan de la notificación, la pantalla de bloqueo o los auriculares (app Android).
+  #setupNative() {
+    if (!isNative) return;
+    window.__ondaNative = {
+      command: (cmd, arg) => {
+        if (cmd === 'play') this.play();
+        else if (cmd === 'pause') this.pause();
+        else if (cmd === 'toggle') this.toggle();
+        else if (cmd === 'next') this.next();
+        else if (cmd === 'prev') this.prev();
+        else if (cmd === 'seek') this.seek(Number(arg) / 1000);
+        else if (cmd === 'stop') this.pause();
+      },
+    };
+  }
+
+  #syncNative() {
+    if (!isNative || !this.current) return;
+    const d = isFinite(this.audio.duration) ? this.audio.duration : this.duration || 0;
+    nativeCall('updateState', !this.audio.paused, Math.round((this.audio.currentTime || 0) * 1000), Math.round(d * 1000));
+  }
+
   #updateSession() {
+    if (isNative) {
+      const t = this.current;
+      if (!t) return;
+      const d = isFinite(this.audio.duration) && this.audio.duration > 0 ? this.audio.duration : t.duration || 0;
+      const art = t.cover ? new URL(coverUrl(t.cover), location.origin).href : '';
+      nativeCall('updateMetadata', t.title || '', t.artist || '', t.album || '', art, Math.round(d * 1000));
+      this.#syncNative();
+      return;
+    }
     if (!('mediaSession' in navigator) || !this.current) return;
     const t = this.current;
     const art = t.cover
@@ -347,6 +383,7 @@ class Player {
   }
 
   #updatePosition() {
+    if (isNative) return this.#syncNative();
     if (!('mediaSession' in navigator) || !navigator.mediaSession.setPositionState) return;
     const d = this.audio.duration;
     if (!isFinite(d) || d <= 0) return;

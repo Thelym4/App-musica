@@ -4,8 +4,9 @@
   import { themes, visualizerStyles } from '../lib/themes.js';
   import { libraryChanged, toast } from '../lib/ui.svelte.js';
   import Icon from '../components/Icon.svelte';
+  import { nativeCall } from '../lib/native.js';
 
-  let { installPrompt = null, onInstall, onLogout, passwordRequired = false } = $props();
+  let { installPrompt = null, isNative = false, onInstall, onLogout, passwordRequired = false } = $props();
   let scanning = $state(false);
 
   async function scan() {
@@ -76,13 +77,20 @@
 
   <h2 class="section-title">Aplicación</h2>
   <div class="opts glass">
-    <div class="opt">
-      <div>
-        <b>Instalar Onda</b>
-        <small>Android: menú de Chrome → «Instalar aplicación». Windows 11: icono de instalar en la barra de direcciones de Edge o Chrome.</small>
+    {#if isNative}
+      <div class="opt">
+        <div><b>Servidor</b><small>{location.host}</small></div>
+        <button class="btn ghost" onclick={() => nativeCall('openServerSettings')}><Icon name="settings" size={17} /> Cambiar</button>
       </div>
-      {#if installPrompt}<button class="btn" onclick={onInstall}><Icon name="download" size={17} /> Instalar</button>{/if}
-    </div>
+    {:else}
+      <div class="opt">
+        <div>
+          <b>Instalar Onda</b>
+          <small>Android: instala la app Onda (APK). Windows 11: icono de instalar en la barra de direcciones de Edge o Chrome.</small>
+        </div>
+        {#if installPrompt}<button class="btn" onclick={onInstall}><Icon name="download" size={17} /> Instalar</button>{/if}
+      </div>
+    {/if}
     <div class="opt">
       <div><b>Escanear carpeta de música</b><small>Añade a la biblioteca archivos copiados a mano en el servidor</small></div>
       <button class="btn ghost" onclick={scan} disabled={scanning}><Icon name="refresh" size={17} /> {scanning ? 'Escaneando…' : 'Escanear'}</button>

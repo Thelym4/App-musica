@@ -4,6 +4,7 @@
   import { api, setUnauthorizedHandler } from './lib/api.js';
   import { connectDownloads, disconnectDownloads, downloads } from './lib/downloads.svelte.js';
   import { player } from './lib/player.svelte.js';
+  import { isNative, nativeCall } from './lib/native.js';
   import { navigate, route } from './lib/router.svelte.js';
   import { settings } from './lib/settings.svelte.js';
   import { accentFromCover, hexToRgb, themeById, themeForGenre } from './lib/themes.js';
@@ -55,6 +56,7 @@
     for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
     root.dataset.theme = theme.id;
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme.vars['--bg']);
+    nativeCall('setThemeColor', theme.vars['--bg']);
   });
 
   // --------------------------------------------------------------- sesión
@@ -133,7 +135,28 @@
     }
   }
 
+  // ------------------------------------------- app Android (atrás y compartir)
+  function nativeBack() {
+    if (ui.menu) ui.menu = null;
+    else if (ui.modal) {
+      ui.modal.resolve?.(null);
+      ui.modal = null;
+    } else if (ui.nowPlaying) ui.nowPlaying = false;
+    else if (ui.queueOpen) ui.queueOpen = false;
+    else if (route.name !== 'home') {
+      // Las entradas creadas por el router tienen estado {}; la primera página cargada tiene null.
+      if (history.state !== null) history.back();
+      else navigate('/', { replace: true });
+    }
+    else return false;
+    return true;
+  }
+
   onMount(() => {
+    if (isNative) {
+      window.__ondaBack = nativeBack;
+      window.__ondaShare = (text) => navigate('/share?text=' + encodeURIComponent(text));
+    }
     checkAuth();
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
@@ -183,7 +206,7 @@
           {:else if route.name === 'downloads' || route.name === 'share'}
             <Downloads initial={sharedText} />
           {:else if route.name === 'settings'}
-            <Settings {installPrompt} onInstall={install} onLogout={logout} passwordRequired={auth.required} />
+            <Settings {installPrompt} {isNative} onInstall={install} onLogout={logout} passwordRequired={auth.required} />
           {:else if route.name === 'stats'}
             <Stats />
           {:else if route.name === 'playlist'}

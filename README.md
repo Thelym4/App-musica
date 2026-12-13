@@ -128,11 +128,15 @@ Comprobaciones: `journalctl -u onda-ddns` (DNS) · `journalctl -u caddy -f` (cer
 
 ## 📱 App de Android
 
-La app (`Onda-x.y.z.apk`) es una **Trusted Web Activity**: Onda a pantalla completa con el motor de Chrome. Tiene música en segundo plano, controles en la pantalla de bloqueo y en la notificación, y aparece en **Compartir → Onda** dentro de YouTube, Spotify y SoundCloud. Se conecta a `https://onda.thelym.space`.
+La app (`Onda-x.y.z.apk`) es una **app nativa de Android**: no abre Chrome ni tiene barra de direcciones. Lleva la interfaz de Onda dentro y la conecta con el sistema:
 
-1. Copia el APK al móvil y ábrelo (Android pedirá permitir «instalar apps desconocidas»).
-2. Necesitas **Google Chrome** instalado y actualizado (o cualquier navegador compatible con TWA).
-3. La primera vez verás una barra de dirección arriba hasta que Android verifique el dominio. Para eso el servidor publica `/.well-known/assetlinks.json` con la huella de la firma de la app. Una vez verificado, se ve a pantalla completa.
+- **Reproductor de Android**: notificación con carátula, controles en la pantalla de bloqueo, en los ajustes rápidos, en relojes y en auriculares Bluetooth. La música sigue sonando con la pantalla apagada o usando otras apps, y se pausa si desconectas los auriculares.
+- **Compartir → Onda** dentro de YouTube, Spotify, SoundCloud o el navegador: el servidor descarga la canción.
+- **Botón atrás**: cierra menús, la cola y la pantalla *Reproduciendo*; en el inicio, la app pasa a segundo plano sin cortar la música.
+- Las barras del sistema toman el **color del tema** activo.
+- **Primer arranque**: te pide el servidor (`https://onda.thelym.space` por defecto). Puedes poner la IP de casa (`http://192.168.1.50:8800`). Se cambia después en *Ajustes → Aplicación → Servidor*.
+
+**Instalar:** copia el APK al móvil y ábrelo (Android pedirá permitir «instalar apps desconocidas»). Si tenías la versión 1.0, se actualiza encima, porque usa la misma firma. Tendrás que iniciar sesión una vez.
 
 **Compilar la app** (necesita JDK 17+ y el SDK de Android):
 
@@ -143,7 +147,7 @@ cd android
 # → app/build/outputs/apk/release/app-release.apk
 ```
 
-Si cambias la clave de firma, actualiza la huella en `client/public/.well-known/assetlinks.json`.
+Código: `MainActivity.java` (WebView, pantalla de servidor, atrás, compartir) y `PlaybackService.java` (MediaSession y notificación). La interfaz web detecta la app por `window.OndaNative` (`client/src/lib/native.js`).
 
 ## 💻 Windows 11
 
@@ -166,7 +170,7 @@ client/           Svelte 5 + Vite, PWA (~62 KB comprimido)
   src/lib/visualizers.js Visualizadores
   src/lib/analysis.js    Análisis de audio y detección de beats (Web Audio API)
 deploy/           Instalador, servicios systemd, DNS dinámico y HTTPS (Caddy)
-android/          App de Android (Trusted Web Activity)
+android/          App nativa de Android (WebView + MediaSession)
 ```
 
 Desarrollo local: `cd server && python -m app.main` y en otra terminal `cd client && npm install && npm run dev` (la interfaz en http://localhost:5173 usa la API del puerto 8800).

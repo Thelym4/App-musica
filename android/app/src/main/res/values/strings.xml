@@ -1,4 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="appName">Onda</string>
+    <string name="setup_title">Conecta con tu servidor</string>
+    <string name="setup_hint">Dirección del servidor</string>
+    <string name="setup_help">Tu dominio (https://onda.thelym.space) o, en casa, la IP del servidor: http://192.168.1.50:8800</string>
+    <string name="connect">Conectar</string>
+    <string name="connecting">Conectando…</string>
+    <string name="error_title">No se puede conectar con Onda</string>
+    <string name="retry">Reintentar</string>
+    <string name="change_server">Cambiar servidor</string>
+    <string name="channel_playback">Reproducción</string>
+    <string name="channel_playback_desc">Controles de la canción que está sonando</string>
+    <string name="action_play">Reproducir</string>
+    <string name="action_pause">Pausar</string>
+    <string name="action_next">Siguiente</string>
+    <string name="action_prev">Anterior</string>
+    <string name="action_close">Cerrar</string>
 </resources>
