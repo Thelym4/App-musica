@@ -58,6 +58,7 @@ class DownloadManager:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._wake = threading.Event()
+        self._save_lock = threading.Lock()
         self._cancel: set[int] = set()
         self.version = 0  # Aumenta con cada cambio, para que el cliente se entere por SSE.
         self._threads: list[threading.Thread] = []
@@ -392,7 +393,12 @@ class DownloadManager:
         meta["lyrics_synced"], meta["lyrics_plain"] = lyrics["synced"], lyrics["plain"]
 
         write_tags(audio, meta, cover[2] if cover else None)
-        track_id = add_track(audio, meta, cover[:2] if cover else None)
+        # Dos descargas pueden terminar a la vez con el mismo título o incluso la misma URL.
+        with self._save_lock:
+            existing = db.query_one("SELECT id FROM tracks WHERE source_id=?", (source_id,))
+            if existing:
+                return link_existing(existing["id"], "Ya estaba en tu biblioteca")
+            track_id = add_track(audio, meta, cover[:2] if cover else None)
         if job["playlist_id"]:
             add_to_playlist(job["playlist_id"], track_id, job["position"])
         self._update(job_id, status="done", progress=1, track_id=track_id, title=f"{artist} - {title}", message=None)

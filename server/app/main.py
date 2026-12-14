@@ -22,14 +22,15 @@ log = logging.getLogger("onda")
 async def lifespan(_app: FastAPI):
     db.init_db()
     manager.start()
-    threading.Thread(target=scan_library, name="scan", daemon=True).start()
+    # Al arrancar, un volumen temporalmente inaccesible nunca debe vaciar la biblioteca.
+    threading.Thread(target=scan_library, kwargs={"prune": False}, name="scan", daemon=True).start()
     if not APP_PASSWORD:
         log.warning("ONDA_PASSWORD no está definida: cualquiera con acceso a la red puede usar el servidor.")
     log.info("Biblioteca en %s (formato %s)", MUSIC_DIR, AUDIO_FORMAT)
     yield
 
 
-app = FastAPI(title="Onda", version="1.0.0", lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json")
+app = FastAPI(title="Onda", version="2.1.0", lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json")
 
 
 class LoginIn(BaseModel):
