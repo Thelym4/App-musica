@@ -26,6 +26,7 @@ public class MainActivity extends Design implements PlaybackService.Observer {
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final Deque<Page> history=new ArrayDeque<>();
     private LinearLayout root, body, mini, header;
+    private Backdrop backdrop;
     private ListView list;
     private EditText search;
     private OndaApi api;
@@ -82,8 +83,11 @@ public class MainActivity extends Design implements PlaybackService.Observer {
         WindowCompat.setDecorFitsSystemWindows(getWindow(),false);
         accent=getSharedPreferences("onda",0).getInt("accent",MINT);
         root=box(false);
-        root.setBackgroundColor(BG);
-        setContentView(root);
+        FrameLayout screen=new FrameLayout(this);
+        backdrop=new Backdrop(this,getSharedPreferences("onda",0).getInt("scene",0));
+        screen.addView(backdrop,FILL,FILL);
+        screen.addView(root,FILL,FILL);
+        setContentView(screen);
         ViewCompat.setOnApplyWindowInsetsListener(root,(view,insets)->{
             androidx.core.graphics.Insets edges=insets.getInsets(WindowInsetsCompat.Type.systemBars() |
                 WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime());
@@ -451,6 +455,8 @@ public class MainActivity extends Design implements PlaybackService.Observer {
                 else if (header.getChildCount()==0) note("No hay resultados para «"+query+"».");
             }
         } else if (path.equals("settings")) {
+            header.addView(heading("Ambiente"));
+            actions(scene("Aurora",0),scene("Horizonte",1),scene("Órbita",2),scene("OLED",3));
             header.addView(heading("Color de los controles"));
             actions(color("Menta",MINT),color("Lavanda",LILAC),color("Rosa",PINK));
             header.addView(heading("Tu música"));
@@ -508,6 +514,13 @@ public class MainActivity extends Design implements PlaybackService.Observer {
         if (offset>0) list.setSelection(offset);
     }
 
+    private TextView scene(String name,int index) {
+        return pill(name,getSharedPreferences("onda",0).getInt("scene",0)==index,()->{
+            getSharedPreferences("onda",0).edit().putInt("scene",index).apply();
+            backdrop.setScene(index);
+            render();
+        });
+    }
     private TextView color(String name,int color) {
         TextView b=pill(name,false,()->{
             accent=color;
@@ -709,8 +722,9 @@ public class MainActivity extends Design implements PlaybackService.Observer {
     }
     private void miniPlayer() {
         mini.removeAllViews();
+        pad(mini,0,0);
         shown=music.current();
-        if (shown==null) return;
+        if (shown==null) { miniProgress=null; toggle=null; return; }
         LinearLayout row=box(true);
         row.setPadding(dp(10),dp(8),dp(4),dp(8));
         surface(row,0xFF25263B,18,()->go("now","Reproduciendo"));

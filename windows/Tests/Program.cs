@@ -67,7 +67,6 @@ internal static class Program
             finally { Marshal.FreeHGlobal(ptr); }
         }
         Console.WriteLine("OK: letras y audio con rangos");
-        Application.ResourceAssembly=typeof(MainWindow).Assembly;
         var app=new Application();
         var window=new MainWindow(false) { Width=1080, Height=760 };
         window.Show();

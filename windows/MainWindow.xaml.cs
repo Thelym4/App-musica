@@ -68,6 +68,7 @@ public partial class MainWindow : Window
         int dark = 1;
         DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 20, ref dark, 4);
         if (!restore) return;
+        RestoreTheme();
         var saved = OndaApi.Restore();
         Address.Text = saved.Address;
         if (saved.Cookie.Length != 0) Login(saved.Cookie);
@@ -288,8 +289,17 @@ public partial class MainWindow : Window
     {
         int size = expanded ? 274 : 158;
         var layers = new Grid();
-        layers.Children.Add(new Wave { Height = expanded ? 154 : 94, Opacity = .74, VerticalAlignment = VerticalAlignment.Bottom,
-            Margin = new Thickness(0,0,0,9) });
+        var wave = new Wave { Height = expanded ? 154 : 94, Opacity = .74, VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(0,0,0,9) };
+        if (SystemParameters.ClientAreaAnimation)
+        {
+            var motion = new TranslateTransform();
+            wave.RenderTransform = motion;
+            motion.BeginAnimation(TranslateTransform.YProperty,
+                new System.Windows.Media.Animation.DoubleAnimation(-5,5,TimeSpan.FromSeconds(3.2))
+                { AutoReverse = true, RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever });
+        }
+        layers.Children.Add(wave);
         var content = new DockPanel { Margin = new Thickness(30,24,27,24) };
         if (track != null)
         {
@@ -384,6 +394,9 @@ public partial class MainWindow : Window
                 if (tracks.Any(t => t.Str("status") is "running" or "queued")) jobs.Start();
                 break;
             case "settings":
+                feed.Add(Text("Ambiente", 17, Muted));
+                feed.Add(Actions(SceneButton("Aurora", 0), SceneButton("Horizonte", 1),
+                    SceneButton("Órbita", 2), SceneButton("OLED", 3)));
                 feed.Add(Text("Color de los controles", 17, Muted));
                 feed.Add(Actions(Theme("Menta", 111,230,207), Theme("Lavanda",186,165,255), Theme("Rosa",255,147,180)));
                 feed.Add(Heading("Reproducción"));
@@ -649,10 +662,30 @@ public partial class MainWindow : Window
         Option(menu,"Desactivar",()=>audio.Sleep(0));
         menu.IsOpen=true;
     }
+    private static string ThemeFile => System.IO.Path.Combine(Environment.GetFolderPath(
+        Environment.SpecialFolder.LocalApplicationData),"Onda","appearance.txt");
+    private void SaveTheme()
+    {
+        if (!restore) return;
+        try { System.IO.File.WriteAllText(ThemeFile, Scene.SceneIndex+"|"+Accent); }
+        catch (Exception ex) { Notify(ex.Message); }
+    }
+    private void RestoreTheme()
+    {
+        try
+        {
+            var values=System.IO.File.ReadAllText(ThemeFile).Split('|');
+            Scene.SceneIndex=int.Parse(values[0]);
+            Resources["Mint"]=new SolidColorBrush((Color)ColorConverter.ConvertFromString(values[1]));
+        }
+        catch { /* Primera ejecución o preferencias dañadas. */ }
+    }
+    private Button SceneButton(string caption,int index) =>
+        ActionButton(caption,()=>{ Scene.SceneIndex=index; SaveTheme(); LoadPage(); },index==Scene.SceneIndex);
     private Button Theme(string name,byte r,byte g,byte b)
     {
         var brush = new SolidColorBrush(Color.FromRgb(r,g,b));
-        var button = ActionButton(name,()=>{ Resources["Mint"]=brush; Refresh(); });
+        var button = ActionButton(name,()=>{ Resources["Mint"]=brush; SaveTheme(); Refresh(); LoadPage(); });
         button.Foreground = brush;
         return button;
     }

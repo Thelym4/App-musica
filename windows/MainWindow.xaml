@@ -108,10 +108,11 @@
         <Grid x:Name="Shell" Visibility="Collapsed">
             <Grid.ColumnDefinitions><ColumnDefinition Width="200"/><ColumnDefinition/></Grid.ColumnDefinitions>
             <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="102"/></Grid.RowDefinitions>
+            <local:Backdrop x:Name="Scene" Grid.Column="1" IsHitTestVisible="False"/>
             <Border Background="#12131F" Padding="14,24,14,16">
               <DockPanel>
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="12,0,0,27">
-                    <Image Width="36" Height="36" Source="Onda.ico"/>
+                    <Image Width="36" Height="36" Source="/Onda;component/Onda.ico"/>
                     <TextBlock Text="Onda" FontSize="25" FontWeight="Bold" Margin="10,0,0,0"/>
                 </StackPanel>
                 <Button DockPanel.Dock="Bottom" Tag="settings" Style="{StaticResource Nav}" Click="Navigate">
@@ -203,7 +204,7 @@
                         <Grid>
                             <local:Wave Height="156" VerticalAlignment="Bottom" Margin="0,0,0,36"/>
                             <StackPanel Margin="40,48">
-                                <Image Source="Onda.ico" Height="70" Width="70" HorizontalAlignment="Left"/>
+                                <Image Source="/Onda;component/Onda.ico" Height="70" Width="70" HorizontalAlignment="Left"/>
                                 <TextBlock Text="Onda" FontSize="50" FontWeight="Bold" Margin="0,14,0,6"/>
                                 <TextBlock Text="Tu música, a tu ritmo." FontSize="19" Foreground="#E1DAFA"/>
                             </StackPanel>
