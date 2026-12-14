@@ -45,7 +45,7 @@ public class MainActivity extends Design implements PlaybackService.Observer {
     private TextView elapsed, remaining, one;
     private SeekBar seek;
     private ProgressBar miniProgress;
-    private Waves waves;
+    private RhythmView rhythm;
     private boolean dragging;
 
     static final class Page {
@@ -276,6 +276,11 @@ public class MainActivity extends Design implements PlaybackService.Observer {
             p.setMargins(dp(18),dp(4),dp(18),dp(10));
             body.addView(search,p);
             search.setSelection(query.length());
+            search.setOnEditorActionListener((v,action,event)->{
+                if (action!=EditorInfo.IME_ACTION_SEARCH || query.trim().isEmpty()) return false;
+                download(query.trim());
+                return true;
+            });
             search.addTextChangedListener(new TextWatcher() {
                 public void beforeTextChanged(CharSequence s,int a,int b,int c) {}
                 public void onTextChanged(CharSequence s,int a,int b,int c) {}
@@ -321,6 +326,7 @@ public class MainActivity extends Design implements PlaybackService.Observer {
         if (path.equals("search")) path="search?q="+android.net.Uri.encode(query.trim());
         if (path.equals("lyrics")) path="tracks/"+field(music.current(),"id")+"/lyrics";
         if (list.getAdapter()==null) {
+            if (path.startsWith("versions?")) note("Buscando versiones disponibles…");
             header.addView(new ProgressBar(this),lp(FILL,dp(56)));
             list.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_list_item_1));
         }
@@ -445,9 +451,38 @@ public class MainActivity extends Design implements PlaybackService.Observer {
             shelf("En bucle",rows(obj.optJSONArray("top")),"");
             shelf("Tus listas",rows(obj.optJSONArray("playlists")),"playlists");
             if (!displayed.isEmpty()) header.addView(heading("Últimas incorporaciones"));
+        } else if (path.startsWith("versions?")) {
+            type="version";
+            displayed=rows(obj.optJSONArray("items"));
+            android.net.Uri uri=android.net.Uri.parse("https://onda.invalid/"+path);
+            String term=uri.getQueryParameter("q"), filter=uri.getQueryParameter("source");
+            int number=obj.optInt("page",1);
+            header.addView(heading(term));
+            List<View> sources=new ArrayList<>();
+            sources.add(pill("Todas",TextUtils.isEmpty(filter),()->versions(term,"",1)));
+            JSONArray providers=obj.optJSONArray("sources");
+            if (providers!=null) for (int n=0;n<providers.length();n++) {
+                String provider=providers.optString(n);
+                sources.add(pill(provider,provider.equals(filter),()->versions(term,provider,1)));
+            }
+            actions(sources.toArray(new View[0]));
+            JSONArray errors=obj.optJSONArray("errors");
+            if (errors!=null && errors.length()>0) {
+                List<String> failed=new ArrayList<>();
+                for (int n=0;n<errors.length();n++) failed.add(errors.optString(n));
+                note("Sin respuesta de "+TextUtils.join(", ",failed)+". Prueba de nuevo.");
+            }
+            List<View> links=new ArrayList<>();
+            if (number>1) links.add(pill("Anterior",false,()->versions(term,filter,number-1)));
+            if (obj.optBoolean("more")) links.add(pill("Más versiones",false,()->versions(term,filter,number+1)));
+            links.add(pill("Nueva búsqueda",false,this::addMusic));
+            actions(links.toArray(new View[0]));
+            note(displayed.isEmpty()?"Sin resultados en esta página.":"Página "+number+"  ·  Toca una versión para elegirla");
         } else if (path.equals("search")) {
             if (query.trim().isEmpty()) { header.addView(heading("Explora tu música")); smart(); categories(); }
             else {
+                String term=query.trim();
+                actions(pill(direct(term)?"Añadir enlace":"Buscar versiones en internet",true,()->download(term)));
                 shelf("Artistas",rows(obj.optJSONArray("artists")),"artists");
                 shelf("Álbumes",rows(obj.optJSONArray("albums")),"albums");
                 shelf("Listas",rows(obj.optJSONArray("playlists")),"playlists");
@@ -456,6 +491,8 @@ public class MainActivity extends Design implements PlaybackService.Observer {
                 else if (header.getChildCount()==0) note("No hay resultados para «"+query+"».");
             }
         } else if (path.equals("settings")) {
+            header.addView(heading("Reproductor"));
+            actions(pill("Visualizador · "+RhythmView.STYLES[visualStyle()],false,this::visualMenu));
             header.addView(heading("Ambiente"));
             actions(scene("Aurora",0),scene("Horizonte",1),scene("Órbita",2),scene("OLED",3));
             header.addView(heading("Color de los controles"));
@@ -543,6 +580,7 @@ public class MainActivity extends Design implements PlaybackService.Observer {
         public long getItemId(int i) { return i; }
         @Override public View getView(int i,View recycled,ViewGroup parent) {
             JSONObject t=getItem(i);
+            if (type.equals("version")) return versionRow(t);
             Row row=recycled==null?new Row():(Row)recycled.getTag();
             boolean job=type.equals("downloads"), track=type.isEmpty(), queue=page.path.equals("queue");
             boolean current=track && music.current()!=null && (queue?music.player.getCurrentMediaItemIndex()==i:
@@ -617,8 +655,51 @@ public class MainActivity extends Design implements PlaybackService.Observer {
             (dialog,i)->handlers.get(i).run()).show();
     }
     private void addMusic() { prompt("Enlace o artista y canción","",this::download); }
+    private boolean direct(String term) { return term.matches("(?i)^(https?://|spotify:).*"); }
+    private void versions(String term,String source,int number) {
+        String path="versions?q="+android.net.Uri.encode(term)+"&page="+number+"&source="+android.net.Uri.encode(source);
+        if (page.path.startsWith("versions?")) { page=new Page(path,"Versiones"); render(); }
+        else go(path,"Versiones");
+    }
     private void download(String input) {
+        if (!direct(input)) { versions(input,"",1); return; }
         mutate("POST","downloads",body("input",input),r->tab("downloads","Descargas"));
+    }
+    private View versionRow(JSONObject t) {
+        LinearLayout row=box(true), copy=box(false);
+        pad(row,18,11);
+        boolean saved=t.optInt("track_id")>0;
+        String length=t.optInt("duration")>0?"  ·  "+time(t.optLong("duration")*1000):"";
+        String info=field(t,"source")+length+"  ·  "+field(t,"kind");
+        TextView summary=label(info,12,accent,true);
+        summary.setSingleLine(false);
+        copy.addView(summary);
+        copy.addView(space(5));
+        TextView name=label(field(t,"title"),16,PAPER,true);
+        name.setSingleLine(false);
+        name.setMaxLines(3);
+        copy.addView(name);
+        copy.addView(space(4));
+        copy.addView(label(field(t,"artist")+(saved?"  ·  En tu biblioteca":""),13,SOFT,false));
+        row.addView(copy,grow());
+        Runnable choose=()->{
+            if (saved) {
+                mutate("GET","tracks/"+t.optInt("track_id"),null,song->music.play(Collections.singletonList(song),0));
+                return;
+            }
+            new AlertDialog.Builder(this).setTitle(field(t,"title"))
+                .setMessage(info+"\n"+field(t,"artist")+"\n\n"+field(t,"url"))
+                .setPositiveButton("Descargar",(dialog,which)->mutate("POST","downloads",
+                    body("input",field(t,"url"),"selected",true),r->tab("downloads","Descargas")))
+                .setNeutralButton("Abrir fuente",(dialog,which)->{
+                    android.net.Uri link=android.net.Uri.parse(field(t,"url"));
+                    if ("https".equals(link.getScheme())) try { startActivity(new Intent(Intent.ACTION_VIEW,link)); }
+                    catch (ActivityNotFoundException e) { failed("No hay navegador disponible"); }
+                }).setNegativeButton("Cancelar",null).show();
+        };
+        row.addView(icon(saved?PLAY:DOWN,saved?"Reproducir":"Elegir versión",accent,choose));
+        surface(row,CLEAR,16,choose);
+        return row;
     }
     private void jobMenu(JSONObject t) {
         String path="downloads/"+field(t,"id");
@@ -700,6 +781,23 @@ public class MainActivity extends Design implements PlaybackService.Observer {
             })));
         options(field(t,"title"),items);
     }
+    private int visualStyle() {
+        int value=getSharedPreferences("onda",0).getInt("visual",0);
+        return value>=0 && value<RhythmView.STYLES.length?value:0;
+    }
+
+    private void visualMenu() {
+        String[] names=RhythmView.STYLES.clone();
+        for (int i=0;i<names.length-1;i++)
+            names[i]=(i<9?"Barras  ·  ":"Efecto  ·  ")+names[i];
+        new AlertDialog.Builder(this).setTitle("Visualizador")
+            .setSingleChoiceItems(names,visualStyle(),(dialog,index)->{
+                getSharedPreferences("onda",0).edit().putInt("visual",index).apply();
+                dialog.dismiss();
+                render();
+            }).setNegativeButton("Cerrar",null).show();
+    }
+
     private void sleepMenu() {
         LinkedHashMap<String,Runnable> items=new LinkedHashMap<>();
         for (int minutes:new int[]{15,30,45,60,90})
@@ -714,7 +812,7 @@ public class MainActivity extends Design implements PlaybackService.Observer {
         toggle=heart=shuffle=repeat=null;
         elapsed=remaining=one=null;
         seek=null;
-        waves=null;
+        rhythm=null;
         miniProgress=null;
         dragging=false;
         lyrics=Collections.emptyList();
@@ -762,8 +860,17 @@ public class MainActivity extends Design implements PlaybackService.Observer {
         int size=Math.max(120,Math.min(Math.min(width-54,420),Math.max(180,height-410)));
         ImageView art=cover(api,shown,size,false);
         art.setElevation(dp(10));
-        panel.addView(art);
-        art.setOnTouchListener(new View.OnTouchListener() {
+        FrameLayout stage=new FrameLayout(this);
+        stage.setBackground(shape(PANEL,18));
+        stage.setClipToOutline(true);
+        stage.addView(art,FILL,FILL);
+        int preset=visualStyle();
+        if (preset!=RhythmView.OFF) {
+            rhythm=new RhythmView(this,music,shown.optInt("id"),preset,accent);
+            stage.addView(rhythm,FILL,FILL);
+        }
+        panel.addView(stage,lp(size,size));
+        stage.setOnTouchListener(new View.OnTouchListener() {
             float x;
             public boolean onTouch(View v,MotionEvent event) {
                 if (event.getAction()==MotionEvent.ACTION_DOWN) x=event.getX();
@@ -772,8 +879,9 @@ public class MainActivity extends Design implements PlaybackService.Observer {
                 return true;
             }
         });
-        waves=new Waves(this,accent);
-        panel.addView(waves,lp(FILL,dp(48)));
+        panel.addView(space(12));
+        panel.addView(pill("Visualizador · "+RhythmView.STYLES[preset],false,this::visualMenu),lp(WRAP,dp(44)));
+        panel.addView(space(14));
         LinearLayout info=box(true), names=box(false);
         names.addView(label(field(shown,"title"),23,PAPER,true));
         names.addView(space(6));
@@ -857,8 +965,7 @@ public class MainActivity extends Design implements PlaybackService.Observer {
         if (heart==null) return;
         boolean liked=shown.optInt("liked")==1;
         heart.symbol(HEART,liked?PINK:SOFT,liked);
-        waves.running=playing;
-        waves.invalidate();
+        if (rhythm!=null) rhythm.invalidate();
         shuffle.symbol(SHUFFLE,music.player.getShuffleModeEnabled()?accent:SOFT,false);
         int mode=music.player.getRepeatMode();
         repeat.symbol(REPEAT,mode==Player.REPEAT_MODE_OFF?SOFT:accent,false);

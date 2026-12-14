@@ -19,8 +19,8 @@ android {
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         minSdk 24
         targetSdk 36
-        versionCode 3
-        versionName '2.0.0'
+        versionCode 4
+        versionName '2.1.0'
         // Servidor por defecto en la pantalla de primer arranque (se puede cambiar desde la app)
         buildConfigField 'String', 'DEFAULT_SERVER', "\"https://${ondaHost}\""
     }

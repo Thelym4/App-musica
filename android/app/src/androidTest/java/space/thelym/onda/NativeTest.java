@@ -82,10 +82,24 @@ public class NativeTest {
         Context ctx=test.getTargetContext();
         try (MockWebServer mock=new MockWebServer()) {
             String song="{\"id\":7,\"title\":\"Mar abierto\",\"artist\":\"Brisa\",\"album\":\"Pleamar\",\"duration\":30}";
+            AtomicBoolean download=new AtomicBoolean(), analysed=new AtomicBoolean();
             mock.setDispatcher(new Dispatcher() {
                 @Override public MockResponse dispatch(RecordedRequest req) {
                     switch (req.getRequestUrl().encodedPath()) {
                         case "/api/auth/me": return new MockResponse().setBody("{\"authenticated\":true}");
+                        case "/api/tracks/7/spectrum":
+                            byte[] frames=new byte[49*750];
+                            for (int i=0;i<frames.length;i++) frames[i]=(byte)(i%225);
+                            analysed.set(true);
+                            return new MockResponse().setBody("{\"part\":0,\"fps\":25,\"stride\":49,\"frames\":\""+
+                                android.util.Base64.encodeToString(frames,android.util.Base64.NO_WRAP)+"\"}");
+                        case "/api/versions":
+                            return new MockResponse().setBody("{\"page\":1,\"sources\":[\"YouTube\",\"SoundCloud\"],\"items\":["+
+                                "{\"source\":\"YouTube\",\"kind\":\"En directo\",\"title\":\"Mar abierto en directo\",\"artist\":\"Brisa\",\"duration\":202,\"url\":\"https://www.youtube.com/watch?v=abcdefghijk\"},"+
+                                "{\"source\":\"SoundCloud\",\"kind\":\"Remix\",\"title\":\"Mar abierto Remix\",\"duration\":252,\"artist\":\"Costa\",\"url\":\"https://soundcloud.com/brisa/mar\"}]}");
+                        case "/api/downloads":
+                            if ("POST".equals(req.getMethod())) download.set(true);
+                            return new MockResponse().setBody("[]");
                         case "/api/home": return new MockResponse().setBody("{\"recent_added\":["+song+"],\"albums\":[{\"name\":\"Pleamar\",\"artist\":\"Brisa\"},{\"name\":\"Luz\",\"artist\":\"Costa\"}]}");
                         case "/api/tracks/7/stream":
                             byte[] bytes=audio();
@@ -111,17 +125,33 @@ public class NativeTest {
                 test.runOnMainSync(()->find(root,"Reproducir").performClick());
                 await("Audio Media3",()->PlaybackService.get().player.getPlaybackState()==Player.STATE_READY);
                 test.runOnMainSync(()->{
+                    ctx.getSharedPreferences("onda",0).edit().putInt("visual",9).apply();
                     View title=find(root,"Pausar");
                     assertNotNull(title);
                     ((View)title.getParent()).performClick();
                 });
                 await("Reproduciendo",()->find(root,"Letra")!=null);
-                SystemClock.sleep(300);
+                await("Análisis del audio",analysed::get);
+                SystemClock.sleep(450);
                 capture("Reproductor");
+                test.runOnMainSync(()->{
+                    assertNotNull(find(root,"Visualizador · Agujero negro"));
+                    android.graphics.Canvas c=new android.graphics.Canvas(Bitmap.createBitmap(320,320,Bitmap.Config.ARGB_8888));
+                    for (int i=0;i<RhythmView.OFF;i++) {
+                        RhythmView v=new RhythmView(a,PlaybackService.get(),7,i,Design.MINT);
+                        v.layout(0,0,320,320);
+                        v.draw(c);
+                    }
+                });
                 test.runOnMainSync(()->find(root,"Letra").performClick());
                 await("Letra",()->find(root,"Horizonte")!=null);
                 test.runOnMainSync(()->find(root,"Horizonte").performClick());
                 await("Salto",()->PlaybackService.get().player.getCurrentPosition()>=18000);
+                test.runOnMainSync(()->a.onNewIntent(new Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT,"Brisa Mar abierto")));
+                await("Selector de versiones",()->find(root,"Mar abierto Remix")!=null);
+                assertFalse(download.get());
+                test.waitForIdleSync();
+                capture("Versiones");
             } finally {
                 test.runOnMainSync(()->{ PlaybackService.get().reset(); a.finish(); });
                 ctx.stopService(new Intent(ctx,PlaybackService.class));
