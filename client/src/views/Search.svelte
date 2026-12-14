@@ -2,17 +2,21 @@
   import { api } from '../lib/api.js';
   import { albumHref, artistHref, navigate, route } from '../lib/router.svelte.js';
   import { toast } from '../lib/ui.svelte.js';
+  import VersionPicker from '../components/VersionPicker.svelte';
   import Card from '../components/Card.svelte';
   import Icon from '../components/Icon.svelte';
   import TrackList from '../components/TrackList.svelte';
 
   let q = $state(route.query.q || '');
   let res = $state(null);
+  let picking = $state('');
+  const direct = $derived(/^(https?:\/\/|spotify:)/i.test(q.trim()));
   let timer;
   let inputEl;
 
   $effect(() => {
     const query = q.trim();
+    picking = '';
     clearTimeout(timer);
     if (!query) {
       res = null;
@@ -21,14 +25,21 @@
     timer = setTimeout(async () => {
       history.replaceState({}, '', `/search?q=${encodeURIComponent(query)}`);
       try {
-        res = await api.search(query);
+        const response = await api.search(query);
+        if (q.trim() === query) res = response;
       } catch {}
     }, 220);
   });
 
-  async function downloadIt() {
-    await api.download(q.trim());
-    toast(`Buscando y descargando «${q.trim()}»`, { action: { label: 'Ver', run: () => navigate('/downloads') } });
+  async function choose(url, selected = true) {
+    await api.download(url, { selected });
+    toast('Añadido a la cola', { action: { label: 'Ver', run: () => navigate('/downloads') } });
+  }
+
+  function browse() {
+    if (!q.trim()) return;
+    if (direct) choose(q.trim(), false).catch(e => toast(e.message, { type: 'error' }));
+    else picking = q.trim();
   }
 
   const genres = [
@@ -42,9 +53,20 @@
   <div class="searchbox">
     <Icon name="search" size={22} />
     <!-- svelte-ignore a11y_autofocus -->
-    <input bind:this={inputEl} bind:value={q} placeholder="¿Qué quieres escuchar?" autofocus id="global-search" />
+    <input bind:this={inputEl} bind:value={q} onkeydown={e => e.key === 'Enter' && !e.isComposing && browse()} placeholder="¿Qué quieres escuchar?" autofocus id="global-search" />
     {#if q}<button onclick={() => ((q = ''), inputEl.focus())} aria-label="Borrar"><Icon name="close" size={20} /></button>{/if}
   </div>
+
+  {#if q.trim()}
+    {#if picking}
+      <VersionPicker query={picking} {choose} />
+    {:else}
+      <button class="btn primary" onclick={browse}>
+        <Icon name={direct ? 'download' : 'search'} size={18} />
+        {direct ? 'Descargar enlace' : 'Buscar versiones en internet'}
+      </button>
+    {/if}
+  {/if}
 
   {#if !q.trim()}
     <h2 class="section-title">Explorar por género</h2>
@@ -87,13 +109,6 @@
       <TrackList tracks={res.lyrics} />
     {/if}
 
-    <div class="dl glass">
-      <div>
-        <b>{res.tracks.length ? '¿Buscas otra versión?' : 'No está en tu biblioteca'}</b>
-        <p>Onda puede buscar «{q}» en internet y descargarla a tu servidor.</p>
-      </div>
-      <button class="btn" onclick={downloadIt}><Icon name="download" size={18} /> Descargar</button>
-    </div>
   {/if}
 </div>
 
@@ -145,20 +160,5 @@
   }
   .genre:hover {
     transform: scale(1.03);
-  }
-  .dl {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    padding: 18px 20px;
-    border-radius: var(--radius);
-    margin-top: 28px;
-    flex-wrap: wrap;
-  }
-  .dl p {
-    margin: 4px 0 0;
-    color: var(--text-dim);
-    font-size: 0.9rem;
   }
 </style>

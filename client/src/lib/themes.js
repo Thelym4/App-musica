@@ -211,11 +211,20 @@ export function themeForGenre(genre) {
 
 export const visualizerStyles = [
   { id: 'auto', name: 'Según el tema' },
-  { id: 'bars', name: 'Barras' },
+  { id: 'bars', name: 'Prisma' },
   { id: 'mirror', name: 'Espejo' },
-  { id: 'circle', name: 'Circular' },
-  { id: 'wave', name: 'Onda' },
-  { id: 'none', name: 'Ninguno' },
+  { id: 'circle', name: 'Órbita' },
+  { id: 'led', name: 'Matriz LED' },
+  { id: 'pills', name: 'Cápsulas' },
+  { id: 'meter', name: 'Vúmetro' },
+  { id: 'tunnel', name: 'Túnel' },
+  { id: 'skyline', name: 'Horizonte' },
+  { id: 'helix', name: 'Doble hélice' },
+  { id: 'blackhole', name: 'Agujero negro' },
+  { id: 'nebula', name: 'Nebulosa' },
+  { id: 'wave', name: 'Onda de luz' },
+  { id: 'nova', name: 'Supernova' },
+  { id: 'none', name: 'Desactivado' },
 ];
 
 // Utilidades de color

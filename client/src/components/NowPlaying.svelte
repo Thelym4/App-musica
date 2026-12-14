@@ -14,6 +14,7 @@
 
   let { vizStyle } = $props();
   const t = $derived(player.current);
+  const scene = $derived(settings.motion !== 'off' && ['blackhole', 'nebula', 'tunnel', 'nova'].includes(vizStyle));
   let pane = $state(ui.nowPlaying === 'lyrics' ? 'lyrics' : 'viz');
   let wide = $state(innerWidth > 1000);
 
@@ -96,11 +97,11 @@
         {:else}
           <div class="art-wrap" class:circle={vizStyle === 'circle'}>
             {#if vizStyle !== 'none' && settings.motion !== 'off'}
-              <div class="viz" class:around={vizStyle === 'circle'}>
+              <div class="viz" class:scene class:around={vizStyle === 'circle'}>
                 <Visualizer style={vizStyle} />
               </div>
             {/if}
-            <Cover cover={t.cover} size="l" class="big {vizStyle === 'circle' ? 'round-art' : ''} {player.playing ? 'playing' : ''}" round={vizStyle === 'circle'} />
+            {#if !scene}<Cover cover={t.cover} size="l" class="big {vizStyle === 'circle' ? 'round-art' : ''} {player.playing ? 'playing' : ''}" round={vizStyle === 'circle'} />{/if}
           </div>
         {/if}
       </div>
@@ -270,6 +271,11 @@
     z-index: 2;
     pointer-events: none;
     filter: drop-shadow(0 0 12px color-mix(in srgb, var(--accent) 50%, transparent));
+  }
+  .viz.scene {
+    inset: 0;
+    height: auto;
+    filter: none;
   }
   .viz.around {
     inset: -8%;

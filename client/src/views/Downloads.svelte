@@ -4,6 +4,7 @@
   import { player } from '../lib/player.svelte.js';
   import { route } from '../lib/router.svelte.js';
   import { libraryChanged, toast, ui } from '../lib/ui.svelte.js';
+  import VersionPicker from '../components/VersionPicker.svelte';
   import Cover from '../components/Cover.svelte';
   import Icon from '../components/Icon.svelte';
 
@@ -17,23 +18,40 @@
   let sending = $state(false);
 
   const lines = $derived(text.split(/\n+/).map((l) => l.trim()).filter(Boolean));
+  const terms = $derived(lines.filter(line => !/^(https?:\/\/|spotify:)/i.test(line)));
+  let search = $state('');
+  $effect(() => { if (!terms.includes(search)) search = ''; });
   const active = $derived(downloads.jobs.filter((j) => j.status === 'running' || j.status === 'queued'));
   const failed = $derived(downloads.jobs.filter((j) => j.status === 'error'));
   const finished = $derived(downloads.jobs.filter((j) => j.status === 'done' || j.status === 'skipped'));
 
+  async function choose(input, selected = true) {
+    const opts = { selected };
+    if (target === 'new') {
+      if (!newName.trim()) throw new Error('Dale un nombre a la nueva playlist.');
+      opts.new_playlist = newName.trim();
+    } else if (target) opts.playlist_id = Number(target);
+    await api.download(input, opts);
+    toast('Añadido a la cola de descargas');
+    if (opts.new_playlist) {
+      libraryChanged();
+      newName = '';
+      target = '';
+    }
+    if (selected && lines.length > 1) text = lines.filter(line => line !== search).join('\n');
+  }
+
   async function submit(e) {
     e?.preventDefault();
-    if (!lines.length) return;
+    if (!lines.length || sending) return;
+    if (terms.length) {
+      search = terms[0];
+      return;
+    }
     sending = true;
     try {
-      const opts = {};
-      if (target === 'new' && newName.trim()) opts.new_playlist = newName.trim();
-      else if (target && target !== 'new') opts.playlist_id = Number(target);
-      await api.download(lines.join('\n'), opts);
-      toast(lines.length > 1 ? `${lines.length} elementos añadidos a la cola` : 'Añadido a la cola de descargas');
+      await choose(lines.join('\n'), false);
       text = '';
-      newName = '';
-      if (opts.new_playlist) libraryChanged();
     } catch (err) {
       toast(err.message, { type: 'error' });
     } finally {
@@ -54,6 +72,7 @@
     if (/spotify/i.test(input)) return ['Spotify', '#1db954'];
     if (/youtu/i.test(input)) return ['YouTube', '#ff0033'];
     if (/soundcloud/i.test(input)) return ['SoundCloud', '#ff5500'];
+    if (/dailymotion/i.test(input)) return ['Dailymotion', '#1267e4'];
     if (/bandcamp/i.test(input)) return ['Bandcamp', '#1da0c3'];
     if (/^https?:/i.test(input)) return ['Web', '#64748b'];
     return ['Búsqueda', '#8b5cf6'];
@@ -67,7 +86,7 @@
 
 <div class="page">
   <h1 class="title">Descargar música</h1>
-  <p class="lead">Pega enlaces de <b>YouTube</b>, <b>YouTube Music</b>, <b>Spotify</b> (canciones, álbumes y playlists), <b>SoundCloud</b>, <b>Bandcamp</b>, enlaces directos a MP3/FLAC… o simplemente escribe <i>artista - canción</i>. Uno por línea.</p>
+  <p class="lead">Pega enlaces de <b>YouTube</b>, <b>YouTube Music</b>, <b>Spotify</b> (canciones, álbumes y playlists), <b>SoundCloud</b>, <b>Bandcamp</b>, enlaces directos a MP3/FLAC… o simplemente escribe <i>artista - canción</i>. Uno por línea. Para las búsquedas de texto, elige una versión cada vez.</p>
 
   <form class="box glass" onsubmit={submit}>
     <textarea
@@ -75,7 +94,7 @@
       bind:value={text}
       rows="4"
       placeholder={'https://open.spotify.com/playlist/…\nhttps://youtu.be/…\nBad Bunny - Monaco'}
-      onkeydown={(e) => (e.ctrlKey || e.metaKey) && e.key === 'Enter' && submit()}
+      onkeydown={(e) => (e.ctrlKey || e.metaKey) && e.key === 'Enter' && submit(e)}
     ></textarea>
     <div class="row">
       <button type="button" class="btn ghost" onclick={paste}><Icon name="link" size={17} /> Pegar</button>
@@ -90,12 +109,16 @@
         <input class="field" bind:value={newName} placeholder="Nombre de la playlist" />
       {/if}
       <button class="btn primary" disabled={!lines.length || sending}>
-        <Icon name="download" size={18} />
-        {lines.length > 1 ? `Descargar ${lines.length}` : 'Descargar'}
+        <Icon name={terms.length ? 'search' : 'download'} size={18} />
+        {terms.length ? 'Buscar versiones' : lines.length > 1 ? `Descargar ${lines.length}` : 'Descargar'}
       </button>
     </div>
     <small class="hint">Consejo: en Android, usa <b>Compartir → Onda</b> desde YouTube, Spotify o SoundCloud para descargar al instante. Las playlists de Spotify/YouTube se crean automáticamente.</small>
   </form>
+
+  {#if search}
+    {#key search}<VersionPicker query={search} {choose} />{/key}
+  {/if}
 
   {#if active.length}
     <h2 class="section-title">En curso <span class="count">{active.length}</span></h2>

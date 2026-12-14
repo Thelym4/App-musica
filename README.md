@@ -13,7 +13,7 @@ Abre [Clientes nativos en GitHub Actions](https://github.com/Thelym4/App-musica/
 
 Escribe la URL de tu servidor y la contraseña de Onda si está configurada. Usa HTTPS fuera de casa. La sesión del navegador no se importa. La contraseña no se guarda. En Android la sesión se cifra con Android Keystore y en Windows se protege con la cuenta local mediante DPAPI.
 
-Si ya tienes el servidor en marcha, basta con instalar el cliente. No hay que volver a desplegar la web ni migrar la base de datos.
+La búsqueda de versiones y los efectos del reproductor nativo necesitan el servidor 2.1. Antes de actualizar guarda una copia de la música, los datos y la configuración. Actualiza el código, instala las dependencias de `server/requirements.txt` en el entorno virtual y recompila el cliente web. No se requiere migración de la base de datos. El escaneo de inicio conserva las entradas de archivos temporalmente inaccesibles.
 
 ### Funciones de los clientes nativos
 
@@ -25,7 +25,17 @@ Si ya tienes el servidor en marcha, basta con instalar el cliente. No hay que vo
 - En **Android**, comparte un enlace con Onda desde otra aplicación. Toca el minirreproductor para ampliarlo y desliza sobre la portada para cambiar de canción.
 - En **Windows**, pulsa la portada inferior para ampliar el reproductor. Usa `Ctrl+F` para buscar, `Espacio` para pausar, las flechas para saltar 10 segundos y `Ctrl+←/→` para cambiar de pista.
 
-Los nueve temas animados, los visualizadores reactivos al audio y el editor completo de metadatos de la web siguen disponibles en el navegador. Los clientes nativos usan ilustraciones propias y ondas decorativas. Las descargas añaden música al servidor y la reproducción necesita conexión.
+### Elegir una versión
+
+Escribe el artista y el título, pulsa **Buscar versiones en internet** y compara fuente, título, autor, duración y tipo de versión. Las etiquetas como «Directo» o «Remix» se deducen del texto. Filtra por fuente o avanza de página para ver más. La búsqueda consulta YouTube, YouTube Music, SoundCloud y Dailymotion, con hasta diez resultados por fuente y página, hasta 50 páginas. Cada proveedor determina qué resultados y qué audio están disponibles.
+
+Solo se envía a la cola la versión elegida. Puedes conservar varias tomas con el mismo título. Si la fuente identifica la grabación como una que ya tienes, Onda reutiliza esa pista. Se mantiene la importación directa por enlace, incluidas las listas de Spotify. Las descargas se guardan en el servidor.
+
+### Personalizar el reproductor
+
+Abre el reproductor ampliado y pulsa **Visualizador**. Se recuerda la opción en cada dispositivo. Hay nueve estilos de barras (Prisma, Espejo, Órbita, Matriz LED, Cápsulas, Vúmetro, Túnel, Horizonte, Doble hélice) y cuatro efectos adicionales (Agujero negro, Nebulosa, Onda de luz y Supernova). También se pueden desactivar.
+
+En Android y Windows el servidor analiza el audio bajo demanda en tramos de un minuto con FFmpeg y NumPy. Los clientes dibujan 48 bandas y un pulso de graves según la posición de reproducción. No se usa el micrófono. La web emplea su analizador de Web Audio y conserva los nueve temas y el editor de metadatos.
 
 ### Compilar y probar
 
@@ -62,7 +72,7 @@ Las imágenes y la lista detallada de efectos de esta sección corresponden al c
 **Descargas**
 - Enlaces de YouTube / YouTube Music, SoundCloud, Bandcamp, Mixcloud, MP3/FLAC directos y +1000 webs (yt-dlp).
 - **Spotify**: canciones, álbumes y playlists. Se leen los metadatos de Spotify y se busca el audio equivalente (Spotify usa DRM y no se puede descargar directamente).
-- Escribe solo *«artista - canción»* y Onda la busca y la descarga.
+- Escribe *«artista - canción»* para elegir una versión y su fuente antes de descargar.
 - Las **playlists importadas se crean solas** en Onda.
 - Cola en tiempo real con progreso, reintentos y cancelación. Varias descargas a la vez.
 - Detección de **duplicados** y de «vistas previas de 30 s».
@@ -92,7 +102,7 @@ Las imágenes y la lista detallada de efectos de esta sección corresponden al c
 | 🎨 Dinámico | Colores sacados de la carátula |
 | 🖤 Minimal OLED | Negro puro, ahorro de batería |
 
-Visualizadores: **barras, espejo, circular** (alrededor de la carátula, que gira) y **onda**. Opción de **tema automático según el género** (rock → Fuego, electrónica → Cyberpunk, lo-fi → Sakura…) y acento de color tomado de cada carátula.
+El reproductor ofrece los trece visualizadores, un modo automático y la opción de desactivarlos. Opción de **tema automático según el género** (rock → Fuego, electrónica → Cyberpunk, lo-fi → Sakura…) y acento de color tomado de cada carátula.
 
 ![Temas](docs/temas.jpg)
 ![Móvil](docs/movil.jpg)
