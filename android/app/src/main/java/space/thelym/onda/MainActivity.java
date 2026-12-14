@@ -311,6 +311,7 @@ public class MainActivity extends Design implements PlaybackService.Observer {
     private final Runnable reloadJobs=()->{ if (resumed && connected && page.path.equals("downloads")) load(); };
 
     private void load() {
+        if (list==null || !connected || isDestroyed()) return;
         cancel();
         int ticket=generation;
         String path=page.path;
