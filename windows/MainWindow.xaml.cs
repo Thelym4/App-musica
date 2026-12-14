@@ -40,8 +40,11 @@ public partial class MainWindow : Window
     private static string Time(long ms) => $"{Math.Max(ms,0)/60000}:{Math.Max(ms,0)/1000%60:00}";
     private static string Encode(string s) => Uri.EscapeDataString(s);
 
-    public MainWindow()
+    private readonly bool restore;
+    public MainWindow() : this(true) { }
+    internal MainWindow(bool restore)
     {
+        this.restore = restore;
         InitializeComponent();
         audio.Changed += Refresh;
         audio.Failure += Notify;
@@ -64,6 +67,7 @@ public partial class MainWindow : Window
     {
         int dark = 1;
         DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 20, ref dark, 4);
+        if (!restore) return;
         var saved = OndaApi.Restore();
         Address.Text = saved.Address;
         if (saved.Cookie.Length != 0) Login(saved.Cookie);
@@ -89,15 +93,20 @@ public partial class MainWindow : Window
             }
             if (closing) return;
             connection.Remember();
-            api = connection;
+            ShowConnection(connection);
             connection = null;
-            Shell.Visibility = Visibility.Visible;
-            SignIn.Visibility = Visibility.Collapsed;
-            ConnectionInfo.Text = "";
-            Go("home", "Inicio");
         }
         catch (Exception ex) { ConnectionInfo.Text = ex.Message; }
         finally { connection?.Dispose(); ConnectButton.IsEnabled = true; }
+    }
+
+    internal void ShowConnection(OndaApi connection)
+    {
+        api = connection;
+        Shell.Visibility = Visibility.Visible;
+        SignIn.Visibility = Visibility.Collapsed;
+        ConnectionInfo.Text = "";
+        Go("home", "Inicio");
     }
 
     private void Disconnect()
