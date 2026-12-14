@@ -86,7 +86,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: Captura-Windows
-          path: Onda-Windows.png
+          path: Onda-*.png
           if-no-files-found: error
       - name: Compilar para Windows 11
         run: dotnet publish windows/Onda.csproj -c Release -r win-x64 --self-contained true -o salida

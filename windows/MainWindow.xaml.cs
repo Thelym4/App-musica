@@ -29,7 +29,7 @@ public partial class MainWindow : Window
     private OndaApi? api;
     private JsonObject? shown;
     private string route = "home", title = "Inicio";
-    private int lineIndex = -1;
+    private int lineIndex = -1, visualStyle;
     private long hideAt;
     private double oldVolume = 85;
     private bool dragging, ignoreSearch, closing;
@@ -304,6 +304,12 @@ public partial class MainWindow : Window
         if (track != null)
         {
             var art = Cover(track, size);
+            if (expanded && visualStyle!=RhythmView.Off && art.Child is Grid image)
+            {
+                art.Clip = new RectangleGeometry(new Rect(0,0,size,size),16,16);
+                image.Children.Add(new RhythmView(api!,audio,track.Int("id"),visualStyle,
+                    ((SolidColorBrush)Accent).Color,Notify));
+            }
             DockPanel.SetDock(art, Dock.Right);
             content.Children.Add(art);
         }
@@ -383,7 +389,7 @@ public partial class MainWindow : Window
             case "now":
                 feed.Add(Hero("REPRODUCIENDO", audio.Current.Str("title"), audio.Current.Str("artist"),
                     audio.Current, () => Go("lyrics","Letra"), true));
-                feed.Add(Actions(Link("Cola", "queue"), ActionButton("Añadir a lista", () => ChooseList(audio.Current!)),
+                feed.Add(Actions(VisualButton(),Link("Cola", "queue"), ActionButton("Añadir a lista", () => ChooseList(audio.Current!)),
                     ActionButton("Temporizador", SleepMenu)));
                 break;
             case "lyrics": Lyrics(feed, data); break;
@@ -400,15 +406,22 @@ public partial class MainWindow : Window
                 feed.Add(Text("Color de los controles", 17, Muted));
                 feed.Add(Actions(Theme("Menta", 111,230,207), Theme("Lavanda",186,165,255), Theme("Rosa",255,147,180)));
                 feed.Add(Heading("Reproducción"));
-                feed.Add(Actions(ActionButton("Temporizador", SleepMenu)));
+                feed.Add(Actions(VisualButton(),ActionButton("Temporizador", SleepMenu)));
                 feed.Add(Heading("Servidor"));
                 feed.Add(Text(api!.Address, 17, Muted));
                 feed.Add(Actions(ActionButton("Escanear música", () => Change("library/scan", "POST")),
                     ActionButton("Cambiar servidor o salir", Disconnect)));
                 break;
             default:
+                if (route.StartsWith("versions?"))
+                {
+                    VersionResults(feed,data!);
+                    break;
+                }
                 if (route.StartsWith("search?"))
                 {
+                    string term = Uri.UnescapeDataString(route[9..]);
+                    feed.Add(Actions(ActionButton(Direct(term)?"Añadir enlace":"Buscar versiones en internet",()=>FindMusic(term),true)));
                     Shelf(feed,"Artistas",data.Rows("artists"),"artists");
                     Shelf(feed,"Álbumes",data.Rows("albums"),"albums");
                     Shelf(feed,"Listas",data.Rows("playlists"),"playlists");
@@ -426,8 +439,8 @@ public partial class MainWindow : Window
                     ActionButton("Aleatorio", () => { audio.Shuffle = true; audio.Play(api!.Http, tracks, Random.Shared.Next(tracks.Count)); })));
                 break;
         }
-        if (tracks.Count == 0 && route is not ("home" or "settings" or "lyrics" or "now" or "stats") &&
-            (!route.StartsWith("search?") || feed.Count == 1)) feed.Add(Text("No hay resultados en esta sección.", 16, Muted));
+        if (tracks.Count == 0 && !route.StartsWith("versions?") && route is not ("home" or "settings" or "lyrics" or "now" or "stats") &&
+            (!route.StartsWith("search?") || feed.Count <= 2)) feed.Add(Text("No hay resultados en esta sección.", 16, Muted));
         for (int i=0; i<tracks.Count; i++) feed.Add(Row(tracks[i], i, kind));
         Feed.ItemsSource = feed;
         if (feed.Count > 0) Feed.ScrollIntoView(feed[0]);
@@ -607,11 +620,101 @@ public partial class MainWindow : Window
     private void Download(object sender,RoutedEventArgs e) => AddMusic();
     private void AddMusic()
     {
-        if (Prompt("Enlace o artista y canción") is not string input) return;
+        if (Prompt("Enlace o artista y canción") is string input) FindMusic(input);
+    }
+
+    private static bool Direct(string input) => Regex.IsMatch(input, @"^(https?://|spotify:)", RegexOptions.IgnoreCase);
+
+    internal void FindMusic(string term)
+    {
+        if (Direct(term)) QueueDownload(term,false);
+        else Versions(term,"",1);
+    }
+    private void Versions(string term, string source, int page)
+    {
+        Go($"versions?q={Encode(term)}&source={Encode(source)}&page={page}", "Elegir versión",
+           !route.StartsWith("versions?"));
+    }
+
+    private void VersionResults(List<object> feed, JsonNode data)
+    {
+        var parameters=route[(route.IndexOf('?')+1)..].Split('&')
+            .Select(pair=>pair.Split('=',2)).ToDictionary(p=>p[0],p=>Uri.UnescapeDataString(p[1]));
+        string term=parameters["q"], filter=parameters["source"];
+        int page=data.Int("page");
+        feed.Add(Text(term,20,Accent,true));
+        var sources=Actions(ActionButton("Todas",()=>Versions(term,"",1),filter==""));
+        foreach (var item in data["sources"]!.AsArray())
+        {
+            string name=item!.ToString();
+            sources.Children.Add(ActionButton(name,()=>Versions(term,name,1),filter==name));
+        }
+        feed.Add(sources);
+        var errors=data["errors"]!.AsArray().Select(e=>e!.ToString()).ToArray();
+        if (errors.Length>0) feed.Add(Text("Sin respuesta de "+string.Join(", ",errors),14,Brushes.LightSalmon));
+        var items=data.Rows("items");
+        if (items.Count==0) feed.Add(Text("Sin resultados en esta página.",15,Muted));
+        else feed.Add(Text($"Página {page}   ·   {items.Count} resultados",14,Muted));
+        foreach (var t in items)
+        {
+            var line=new DockPanel { Margin=new Thickness(0,10,0,8) };
+            var action=ActionButton(t.Int("track_id")>0?"Reproducir":"Descargar",()=>SelectVersion(t),true);
+            action.VerticalAlignment=VerticalAlignment.Center;
+            DockPanel.SetDock(action,Dock.Right);
+            line.Children.Add(action);
+            var view=ActionButton("Abrir fuente",()=>OpenSource(t.Str("url")));
+            view.VerticalAlignment=VerticalAlignment.Center;
+            DockPanel.SetDock(view,Dock.Right);
+            line.Children.Add(view);
+            var copy=new StackPanel { Margin=new Thickness(0,0,14,0) };
+            string length=t.Int("duration")>0?"   ·   "+Time(t.Int("duration")*1000L):"";
+            copy.Children.Add(Text(t.Str("source")+length+"   ·   "+t.Str("kind"),13,Accent,true));
+            var name=Text(t.Str("title"),16,White,true);
+            name.ToolTip=t.Str("title");
+            name.Margin=new Thickness(0,4,0,3);
+            copy.Children.Add(name);
+            copy.Children.Add(Text(t.Str("artist")+(t.Int("track_id")>0?"   ·   En tu biblioteca":""),13,Muted));
+            line.Children.Add(copy);
+            feed.Add(line);
+        }
+        var buttons=Actions();
+        if (page>1) buttons.Children.Add(ActionButton("Anterior",()=>Versions(term,filter,page-1)));
+        if (data["more"]?.GetValue<bool>()==true) buttons.Children.Add(ActionButton("Más versiones",()=>Versions(term,filter,page+1),true));
+        buttons.Children.Add(ActionButton("Nueva búsqueda",AddMusic));
+        feed.Add(buttons);
+    }
+
+    private void OpenSource(string url)
+    {
+        if (!Uri.TryCreate(url,UriKind.Absolute,out var link) || link.Scheme!="https") return;
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(link.AbsoluteUri) { UseShellExecute=true }); }
+        catch (Exception ex) { Notify(ex.Message); }
+    }
+
+    private void SelectVersion(JsonObject row)
+    {
+        if (row.Int("track_id")>0)
+        {
+            Run(async () =>
+            {
+                var source=api!;
+                var song=await source.Send($"tracks/{row.Int("track_id")}");
+                if (source==api) audio.Play(source.Http,[song.AsObject()],0);
+            });
+        }
+        else QueueDownload(row.Str("url"),true);
+    }
+
+    private bool submitting;
+    private void QueueDownload(string input,bool selected)
+    {
+        if (submitting) return;
+        submitting=true;
         Run(async () =>
         {
             var source = api!;
-            await source.Send("downloads","POST",new { input });
+            try { await source.Send("downloads","POST",new { input,selected }); }
+            finally { submitting=false; }
             if (source==api) Go("downloads","Descargas");
         });
     }
@@ -654,6 +757,24 @@ public partial class MainWindow : Window
         var path = route;
         Run(async () => { await api!.Send(path,"DELETE"); if (route == path) { history.Clear(); Go("playlists","Mis listas",false); } });
     }
+    private Button VisualButton() => ActionButton("Visualizador · "+RhythmView.Styles[visualStyle],()=>
+    {
+        var menu=Menu();
+        for (int i=0;i<RhythmView.Styles.Length;i++)
+        {
+            int value=i;
+            string group=i<9?"Barras  ·  ":i==RhythmView.Off?"":"Efectos  ·  ";
+            if (i==9 || i==RhythmView.Off) menu.Items.Add(new Separator());
+            Option(menu,(i==visualStyle?"✓  ":"")+group+RhythmView.Styles[i],()=>
+            {
+                visualStyle=value;
+                SaveTheme();
+                LoadPage();
+            });
+        }
+        menu.IsOpen=true;
+    },true);
+
     private void SleepMenu()
     {
         var menu = Menu();
@@ -667,7 +788,7 @@ public partial class MainWindow : Window
     private void SaveTheme()
     {
         if (!restore) return;
-        try { System.IO.File.WriteAllText(ThemeFile, Scene.SceneIndex+"|"+Accent); }
+        try { System.IO.File.WriteAllText(ThemeFile, Scene.SceneIndex+"|"+Accent+"|"+visualStyle); }
         catch (Exception ex) { Notify(ex.Message); }
     }
     private void RestoreTheme()
@@ -676,6 +797,8 @@ public partial class MainWindow : Window
         {
             var values=System.IO.File.ReadAllText(ThemeFile).Split('|');
             Scene.SceneIndex=int.Parse(values[0]);
+            if (values.Length>2 && int.TryParse(values[2],out int style))
+                visualStyle=Math.Clamp(style,0,RhythmView.Off);
             Resources["Mint"]=new SolidColorBrush((Color)ColorConverter.ConvertFromString(values[1]));
         }
         catch { /* Primera ejecución o preferencias dañadas. */ }
@@ -790,6 +913,12 @@ public partial class MainWindow : Window
         if (api==null) return;
         if (e.Key==Key.F && Keyboard.Modifiers==ModifierKeys.Control) { Query.Focus(); Query.SelectAll(); e.Handled=true; return; }
         if (e.Key==Key.Escape) { Back(null,null); e.Handled=true; return; }
+        if (e.Key==Key.Enter && Query.IsKeyboardFocusWithin && Query.Text.Trim().Length>0)
+        {
+            FindMusic(Query.Text.Trim());
+            e.Handled=true;
+            return;
+        }
         if (Keyboard.FocusedElement is TextBoxBase or PasswordBox) return;
         switch (e.Key)
         {
