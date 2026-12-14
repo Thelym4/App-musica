@@ -39,12 +39,20 @@ jobs:
           sudo setfacl -m u:"$USER":rw /dev/kvm
           image="system-images;android-35;google_apis;x86_64"
           sdkmanager "emulator" "$image"
-          echo no | avdmanager create avd --name onda --package "$image" --device pixel_6
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd --force --name onda --package "$image" --device pixel_6 --path "$ANDROID_AVD_HOME/onda.avd"
+          if [ ! -f "$ANDROID_AVD_HOME/onda.ini" ]; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$ANDROID_AVD_HOME/onda.avd" > "$ANDROID_AVD_HOME/onda.ini"
+          fi
+          emulator -list-avds | grep -Fx onda
           adb start-server
           emulator -accel-check
           emulator -avd onda -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader -no-metrics -partition-size 2048 >emulator.log 2>&1 &
           pid=$!
-          trap 'tail -n 50 emulator.log; adb emu kill || true' EXIT
+          trap 'tail -n 40 emulator.log; adb logcat -d -b crash | tail -n 70 || true; adb emu kill || true' EXIT
           for i in {1..100}; do
             kill -0 "$pid" || exit 1
             if timeout 4 adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
