@@ -1,6 +1,7 @@
 """Descargas: añadir enlaces/búsquedas, ver la cola y recibir el progreso en tiempo real (SSE)."""
 import asyncio
 import json
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
@@ -15,6 +16,7 @@ router = APIRouter(prefix="/api/downloads", dependencies=[Depends(require_auth)]
 
 class DownloadIn(BaseModel):
     input: str
+    selected: bool = False
     playlist_id: int | None = None
     new_playlist: str | None = None
 
@@ -36,7 +38,13 @@ def _jobs():
 def add(body: DownloadIn):
     if not body.input.strip():
         raise HTTPException(400, "Pega al menos un enlace o el nombre de una canción")
-    ids = manager.enqueue(body.input, body.playlist_id, body.new_playlist)
+    if body.selected:
+        url = urlparse(body.input)
+        if ("\r" in body.input or "\n" in body.input or url.scheme != "https" or
+                url.netloc not in {"www.youtube.com", "music.youtube.com", "soundcloud.com",
+                                   "www.soundcloud.com", "api.soundcloud.com", "www.dailymotion.com"}):
+            raise HTTPException(400, "Elige un resultado de la búsqueda.")
+    ids = manager.enqueue(body.input, body.playlist_id, body.new_playlist, selected=body.selected)
     return {"ids": ids}
 
 

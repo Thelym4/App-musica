@@ -12,7 +12,7 @@ from . import auth, db
 from .config import APP_PASSWORD, AUDIO_FORMAT, CLIENT_DIR, MUSIC_DIR
 from .downloader import manager
 from .library import scan_library
-from .routes import downloads, library, playlists
+from .routes import downloads, library, playlists, versions, spectrum
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("onda")
@@ -22,14 +22,15 @@ log = logging.getLogger("onda")
 async def lifespan(_app: FastAPI):
     db.init_db()
     manager.start()
-    threading.Thread(target=scan_library, name="scan", daemon=True).start()
+    # Al arrancar, un volumen temporalmente inaccesible nunca debe vaciar la biblioteca.
+    threading.Thread(target=scan_library, kwargs={"prune": False}, name="scan", daemon=True).start()
     if not APP_PASSWORD:
         log.warning("ONDA_PASSWORD no está definida: cualquiera con acceso a la red puede usar el servidor.")
     log.info("Biblioteca en %s (formato %s)", MUSIC_DIR, AUDIO_FORMAT)
     yield
 
 
-app = FastAPI(title="Onda", version="1.0.0", lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json")
+app = FastAPI(title="Onda", version="2.1.0", lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json")
 
 
 class LoginIn(BaseModel):
@@ -67,6 +68,8 @@ def health():
 app.include_router(library.router)
 app.include_router(playlists.router)
 app.include_router(downloads.router)
+app.include_router(versions.router)
+app.include_router(spectrum.router)
 
 # ---------------------------------------------------------------- cliente web
 if CLIENT_DIR.is_dir():

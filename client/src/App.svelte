@@ -93,7 +93,8 @@
     const url = all.match(/https?:\/\/\S+/)?.[0];
     const input = url || route.query.text || route.query.title || '';
     navigate('/downloads', { replace: true });
-    if (input) {
+    sharedText = url ? '' : input;
+    if (url) {
       api.download(input).then(
         () => toast('¡Recibido! Descargando en tu servidor…'),
         (e) => {

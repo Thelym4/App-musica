@@ -100,7 +100,7 @@ def delete_track(track_id: int, delete_file: bool = True) -> bool:
     return True
 
 
-def scan_library() -> dict:
+def scan_library(*, prune: bool = True) -> dict:
     """Sincroniza la base de datos con la carpeta de música (añade archivos sueltos, quita huérfanos)."""
     known = {r["path"]: r["id"] for r in db.query("SELECT id, path FROM tracks")}
     added = removed = 0
@@ -134,7 +134,7 @@ def scan_library() -> dict:
         except Exception as e:  # noqa: BLE001
             log.warning("No se pudo añadir %s: %s", f, e)
     for rel, tid in known.items():
-        if rel not in seen:
+        if prune and rel not in seen:
             db.execute("DELETE FROM tracks WHERE id=?", (tid,))
             removed += 1
     if added or removed:

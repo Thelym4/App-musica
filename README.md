@@ -1,6 +1,69 @@
-# 🎧 Onda
+# Onda
 
-Tu propio Spotify, en tu servidor. Pega enlaces de **YouTube, Spotify, SoundCloud, Bandcamp** o de cualquier web con música; Onda descarga las canciones, les pone carátula, álbum, año, género y **letra sincronizada**, y te las sirve en una app moderna para **Android y Windows 11** con fondos animados que bailan con la música.
+Onda organiza y reproduce la música de tu servidor. Puedes usar el cliente nativo de **Android**, el de **Windows 11 x64** o el cliente web. Los tres se conectan a la misma API y comparten la biblioteca, las listas, las favoritas y el historial de escucha. La cola de reproducción es local en cada equipo.
+
+## Instalar los clientes nativos
+
+Abre [Clientes nativos en GitHub Actions](https://github.com/Thelym4/App-musica/actions/workflows/clientes.yml), entra en una ejecución correcta de la rama correspondiente y descarga el ZIP de tu plataforma desde **Artifacts**. GitHub pide iniciar sesión para descargarlo. Las capturas de las pruebas proceden de una biblioteca de ejemplo.
+
+| Plataforma | Paquete | Instalación |
+| --- | --- | --- |
+| Android 7 o posterior | `Onda-Android-pruebas` | Extrae el ZIP y abre `app-debug.apk` en el móvil. Se instala junto a la versión firmada. |
+| Windows 11 x64 | `Onda-Windows-11-x64` | Extrae **toda** la carpeta y ejecuta `Onda.exe`. Incluye .NET y el motor de audio. |
+
+Escribe la URL de tu servidor y la contraseña de Onda si está configurada. Usa HTTPS fuera de casa. La sesión del navegador no se importa. La contraseña no se guarda. En Android la sesión se cifra con Android Keystore y en Windows se protege con la cuenta local mediante DPAPI.
+
+La búsqueda de versiones y los efectos del reproductor nativo necesitan el servidor 2.1. Antes de actualizar guarda una copia de la música, los datos y la configuración. Actualiza el código, instala las dependencias de `server/requirements.txt` en el entorno virtual y recompila el cliente web. No se requiere migración de la base de datos. El escaneo de inicio conserva las entradas de archivos temporalmente inaccesibles.
+
+### Funciones de los clientes nativos
+
+- Inicio con la última escucha, novedades, álbumes, listas y canciones más reproducidas.
+- Búsqueda en títulos, álbumes, artistas y letras. Favoritas, listas inteligentes, edición del título y gestión de listas.
+- Reproducción en segundo plano, cola, aleatorio, repetición y temporizador con fundido. Pulsa una línea de la letra sincronizada para saltar a ese instante.
+- Importación mediante enlace o búsqueda de texto, seguimiento de la descarga en el servidor, cancelación y reintento.
+- En **Ajustes**, elige el fondo Aurora, Horizonte, Órbita u OLED y el acento menta, lavanda o rosa.
+- En **Android**, comparte un enlace con Onda desde otra aplicación. Toca el minirreproductor para ampliarlo y desliza sobre la portada para cambiar de canción.
+- En **Windows**, pulsa la portada inferior para ampliar el reproductor. Usa `Ctrl+F` para buscar, `Espacio` para pausar, las flechas para saltar 10 segundos y `Ctrl+←/→` para cambiar de pista.
+
+### Elegir una versión
+
+Escribe el artista y el título, pulsa **Buscar versiones en internet** y compara fuente, título, autor, duración y tipo de versión. Las etiquetas como «Directo» o «Remix» se deducen del texto. Filtra por fuente o avanza de página para ver más. La búsqueda consulta YouTube, YouTube Music, SoundCloud y Dailymotion, con hasta diez resultados por fuente y página, hasta 50 páginas. Cada proveedor determina qué resultados y qué audio están disponibles.
+
+Solo se envía a la cola la versión elegida. Puedes conservar varias tomas con el mismo título. Si la fuente identifica la grabación como una que ya tienes, Onda reutiliza esa pista. Se mantiene la importación directa por enlace, incluidas las listas de Spotify. Las descargas se guardan en el servidor.
+
+### Personalizar el reproductor
+
+Abre el reproductor ampliado y pulsa **Visualizador**. Se recuerda la opción en cada dispositivo. Hay nueve estilos de barras (Prisma, Espejo, Órbita, Matriz LED, Cápsulas, Vúmetro, Túnel, Horizonte, Doble hélice) y cuatro efectos adicionales (Agujero negro, Nebulosa, Onda de luz y Supernova). También se pueden desactivar.
+
+En Android y Windows el servidor analiza el audio bajo demanda en tramos de un minuto con FFmpeg y NumPy. Los clientes dibujan 48 bandas y un pulso de graves según la posición de reproducción. No se usa el micrófono. La web emplea su analizador de Web Audio y conserva los nueve temas y el editor de metadatos.
+
+### Compilar y probar
+
+**Android** usa JDK 17 y el SDK de Android 36. En Windows, usa `gradlew.bat` en los mismos comandos.
+
+```bash
+cd android
+./gradlew :app:testDebugUnitTest :app:assembleDebug
+# Con un emulador conectado
+./gradlew :app:connectedDebugAndroidTest
+# Para publicar una actualización con la firma original
+./gradlew :app:assembleRelease
+```
+
+El APK de prueba usa `space.thelym.onda.preview`. La compilación de producción conserva `space.thelym.onda` y necesita la clave original en `android/keystore.properties` para actualizar una instalación anterior. Mantén el almacén de claves y las contraseñas fuera de Git. Cada ejecución de CI genera una firma de depuración temporal. Si una nueva prueba da conflicto de firma, desinstala solo la versión de prueba anterior.
+
+**Windows** usa el SDK de .NET 8 o posterior. Ejecuta estos comandos desde la raíz en Windows x64.
+
+```powershell
+dotnet run --project windows/Tests/Onda.Tests.csproj -c Release
+dotnet publish windows/Onda.csproj -c Release -r win-x64 --self-contained true -o windows/out
+```
+
+El ejecutable queda en `windows/out/Onda.exe`. Conserva las DLL y la carpeta de complementos de LibVLC a su lado.
+
+## Cliente web y servidor
+
+Las imágenes y la lista detallada de efectos de esta sección corresponden al cliente web.
 
 ![Escritorio](docs/escritorio.jpg)
 
@@ -9,7 +72,7 @@ Tu propio Spotify, en tu servidor. Pega enlaces de **YouTube, Spotify, SoundClou
 **Descargas**
 - Enlaces de YouTube / YouTube Music, SoundCloud, Bandcamp, Mixcloud, MP3/FLAC directos y +1000 webs (yt-dlp).
 - **Spotify**: canciones, álbumes y playlists. Se leen los metadatos de Spotify y se busca el audio equivalente (Spotify usa DRM y no se puede descargar directamente).
-- Escribe solo *«artista - canción»* y Onda la busca y la descarga.
+- Escribe *«artista - canción»* para elegir una versión y su fuente antes de descargar.
 - Las **playlists importadas se crean solas** en Onda.
 - Cola en tiempo real con progreso, reintentos y cancelación. Varias descargas a la vez.
 - Detección de **duplicados** y de «vistas previas de 30 s».
@@ -39,7 +102,7 @@ Tu propio Spotify, en tu servidor. Pega enlaces de **YouTube, Spotify, SoundClou
 | 🎨 Dinámico | Colores sacados de la carátula |
 | 🖤 Minimal OLED | Negro puro, ahorro de batería |
 
-Visualizadores: **barras, espejo, circular** (alrededor de la carátula, que gira) y **onda**. Opción de **tema automático según el género** (rock → Fuego, electrónica → Cyberpunk, lo-fi → Sakura…) y acento de color tomado de cada carátula.
+El reproductor ofrece los trece visualizadores, un modo automático y la opción de desactivarlos. Opción de **tema automático según el género** (rock → Fuego, electrónica → Cyberpunk, lo-fi → Sakura…) y acento de color tomado de cada carátula.
 
 ![Temas](docs/temas.jpg)
 ![Móvil](docs/movil.jpg)
@@ -126,33 +189,6 @@ El script:
 
 Comprobaciones: `journalctl -u onda-ddns` (DNS) · `journalctl -u caddy -f` (certificado).
 
-## 📱 App de Android
-
-La app (`Onda-x.y.z.apk`) es una **app nativa de Android**: no abre Chrome ni tiene barra de direcciones. Lleva la interfaz de Onda dentro y la conecta con el sistema:
-
-- **Reproductor de Android**: notificación con carátula, controles en la pantalla de bloqueo, en los ajustes rápidos, en relojes y en auriculares Bluetooth. La música sigue sonando con la pantalla apagada o usando otras apps, y se pausa si desconectas los auriculares.
-- **Compartir → Onda** dentro de YouTube, Spotify, SoundCloud o el navegador: el servidor descarga la canción.
-- **Botón atrás**: cierra menús, la cola y la pantalla *Reproduciendo*; en el inicio, la app pasa a segundo plano sin cortar la música.
-- Las barras del sistema toman el **color del tema** activo.
-- **Primer arranque**: te pide el servidor (`https://onda.thelym.space` por defecto). Puedes poner la IP de casa (`http://192.168.1.50:8800`). Se cambia después en *Ajustes → Aplicación → Servidor*.
-
-**Instalar:** copia el APK al móvil y ábrelo (Android pedirá permitir «instalar apps desconocidas»). Si tenías la versión 1.0, se actualiza encima, porque usa la misma firma. Tendrás que iniciar sesión una vez.
-
-**Compilar la app** (necesita JDK 17+ y el SDK de Android):
-
-```bash
-cd android
-# keystore.properties y el .jks NO se suben a GitHub (repositorio público)
-./gradlew assembleRelease            # o: ./gradlew assembleRelease -PondaHost=otro.dominio.com
-# → app/build/outputs/apk/release/app-release.apk
-```
-
-Código: `MainActivity.java` (WebView, pantalla de servidor, atrás, compartir) y `PlaybackService.java` (MediaSession y notificación). La interfaz web detecta la app por `window.OndaNative` (`client/src/lib/native.js`).
-
-## 💻 Windows 11
-
-Abre `https://onda.thelym.space` en **Edge o Chrome** y pulsa el icono de **Instalar** en la barra de direcciones. Onda aparecerá en el menú Inicio como una app más y funcionan las teclas multimedia.
-
 **Alternativa sin abrir puertos — Tailscale:** `tailscale serve --bg 8800` dentro del CT te da una dirección `https://…ts.net` privada (necesitas Tailscale en cada dispositivo). En un CT sin privilegios, Tailscale necesita `/dev/net/tun`: añade al `/etc/pve/lxc/ID.conf` del host:
 ```
 lxc.cgroup2.devices.allow: c 10:200 rwm
@@ -170,7 +206,8 @@ client/           Svelte 5 + Vite, PWA (~62 KB comprimido)
   src/lib/visualizers.js Visualizadores
   src/lib/analysis.js    Análisis de audio y detección de beats (Web Audio API)
 deploy/           Instalador, servicios systemd, DNS dinámico y HTTPS (Caddy)
-android/          App nativa de Android (WebView + MediaSession)
+android/          Java, vistas Android, Media3 y MediaSession
+windows/          C#, WPF, integración multimedia de Windows y LibVLC
 ```
 
 Desarrollo local: `cd server && python -m app.main` y en otra terminal `cd client && npm install && npm run dev` (la interfaz en http://localhost:5173 usa la API del puerto 8800).

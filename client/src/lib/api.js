@@ -52,6 +52,7 @@ export const api = {
   lyrics: (id) => request('GET', `/tracks/${id}/lyrics`),
   refreshLyrics: (id) => request('POST', `/tracks/${id}/lyrics/refresh`),
   played: (id, seconds) => request('POST', `/tracks/${id}/played`, { seconds }),
+  versions: (q, page, source) => request('GET', `/versions${qs({ q, page, source })}`),
   search: (q) => request('GET', `/search${qs({ q })}`),
   albums: () => request('GET', '/albums'),
   album: (name, artist) => request('GET', `/album${qs({ name, artist })}`),
