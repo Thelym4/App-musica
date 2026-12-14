@@ -72,7 +72,7 @@ class DownloadManager:
     def _bump(self) -> None:
         self.version += 1
 
-    def enqueue(self, text: str, playlist_id: int | None = None, new_playlist: str | None = None) -> list[int]:
+    def enqueue(self, text: str, playlist_id: int | None = None, new_playlist: str | None = None, *, selected: bool = False) -> list[int]:
         """Añade a la cola una o varias líneas (enlaces o búsquedas por nombre)."""
         if new_playlist:
             playlist_id = db.execute("INSERT INTO playlists (name) VALUES (?)", (new_playlist.strip(),))
@@ -81,10 +81,11 @@ class DownloadManager:
             line = line.strip()
             if not line:
                 continue
-            kind = "resolve" if URL_RE.match(line) else "track"
+            kind = "resolve" if not selected and URL_RE.match(line) else "track"
             ids.append(db.execute(
-                "INSERT INTO downloads (kind, input, title, playlist_id) VALUES (?,?,?,?)",
-                (kind, line, None if kind == "resolve" else line, playlist_id),
+                "INSERT INTO downloads (kind, input, title, playlist_id, meta) VALUES (?,?,?,?,?)",
+                (kind, line, None if kind == "resolve" else line, playlist_id,
+                 json.dumps({"selected": True}) if selected else None),
             ))
         self._bump()
         self._wake.set()
@@ -345,8 +346,9 @@ class DownloadManager:
         artist = metadata.clean_artist(artist.split(",")[0] if "," in artist and len(artist) > 60 else artist)
         duration = float(info.get("duration") or 0)
 
-        # Duplicado por artista + título (p. ej. misma canción desde otra web).
-        dup = find_duplicate(artist, title)
+        # Una toma elegida expresamente puede tener el mismo título. El source_id
+        # exacto ya se ha comprobado antes de descargar el audio.
+        dup = None if hint.get("selected") else find_duplicate(artist, title)
         if dup:
             return link_existing(dup["id"], "Ya estaba en tu biblioteca")
 

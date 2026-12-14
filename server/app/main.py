@@ -12,7 +12,7 @@ from . import auth, db
 from .config import APP_PASSWORD, AUDIO_FORMAT, CLIENT_DIR, MUSIC_DIR
 from .downloader import manager
 from .library import scan_library
-from .routes import downloads, library, playlists
+from .routes import downloads, library, playlists, versions, spectrum
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("onda")
@@ -67,6 +67,8 @@ def health():
 app.include_router(library.router)
 app.include_router(playlists.router)
 app.include_router(downloads.router)
+app.include_router(versions.router)
+app.include_router(spectrum.router)
 
 # ---------------------------------------------------------------- cliente web
 if CLIENT_DIR.is_dir():
