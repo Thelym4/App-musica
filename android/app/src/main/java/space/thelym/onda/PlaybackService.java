@@ -25,26 +25,29 @@ import android.os.SystemClock;
 import android.support.v4.media.MediaMetadataCompat;
 import android.support.v4.media.session.MediaSessionCompat;
 import android.support.v4.media.session.PlaybackStateCompat;
-import android.webkit.CookieManager;
+import androidx.media3.common.AudioAttributes;
+import androidx.media3.common.C;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.Player;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.datasource.okhttp.OkHttpDataSource;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import org.json.JSONObject;
+import java.util.ArrayList;
+import java.util.List;
+import static space.thelym.onda.OndaApi.field;
 
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.app.ServiceCompat;
 import androidx.core.content.ContextCompat;
 
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/**
- * Reproductor del sistema: MediaSession + notificación con carátula y controles. El audio lo
- * reproduce la interfaz web; este servicio la mantiene viva en segundo plano (servicio en primer
- * plano de tipo mediaPlayback) y le reenvía las órdenes de la notificación, la pantalla de
- * bloqueo, el reloj o los auriculares Bluetooth.
- */
+/** El servicio es dueño del reproductor y su cola, incluso sin actividad visible. */
+@androidx.media3.common.util.UnstableApi
 public class PlaybackService extends Service {
 
     static final String CHANNEL = "playback";
@@ -82,7 +85,7 @@ public class PlaybackService extends Service {
     private final BroadcastReceiver noisy = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             if (AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(intent.getAction()) && playing) {
-                MainActivity.command("pause", 0);
+                command("pause", 0);
             }
         }
     };
@@ -96,12 +99,12 @@ public class PlaybackService extends Service {
 
         session = new MediaSessionCompat(this, "Onda");
         session.setCallback(new MediaSessionCompat.Callback() {
-            @Override public void onPlay() { MainActivity.command("play", 0); }
-            @Override public void onPause() { MainActivity.command("pause", 0); }
-            @Override public void onStop() { MainActivity.command("pause", 0); }
-            @Override public void onSkipToNext() { MainActivity.command("next", 0); }
-            @Override public void onSkipToPrevious() { MainActivity.command("prev", 0); }
-            @Override public void onSeekTo(long pos) { MainActivity.command("seek", pos); }
+            @Override public void onPlay() { command("play", 0); }
+            @Override public void onPause() { command("pause", 0); }
+            @Override public void onStop() { command("pause", 0); }
+            @Override public void onSkipToNext() { command("next", 0); }
+            @Override public void onSkipToPrevious() { command("prev", 0); }
+            @Override public void onSeekTo(long pos) { command("seek", pos); }
         });
         Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         session.setSessionActivity(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
@@ -133,22 +136,162 @@ public class PlaybackService extends Service {
 
     @Override
     public void onTaskRemoved(Intent rootIntent) {
-        // Al quitar Onda de recientes se cierra todo, como hace cualquier app al cerrarla.
-        shutdown();
+        reset();
         stopSelf();
         super.onTaskRemoved(rootIntent);
     }
 
     @Override
     public void onDestroy() {
-        shutdown();
+        reset();
         session.release();
         artLoader.shutdownNow();
         if (instance == this) instance = null;
         super.onDestroy();
     }
 
-    // ------------------------------------------------------------ desde la interfaz web
+    interface Observer {
+        void changed();
+        void failed(String reason);
+    }
+
+    Observer observer;
+    ExoPlayer player;
+    OndaApi api;
+    long sleepUntil;
+    private long heard, lastTick;
+    private boolean reported;
+
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            if (player == null) return;
+            long now = SystemClock.elapsedRealtime();
+            if (sleepUntil > 0) {
+                long left = sleepUntil - now;
+                player.setVolume(Math.max(0, Math.min(1, left / 10000f)));
+                if (left <= 0) { player.pause(); sleep(0); }
+            }
+            if (player.isPlaying()) {
+                heard += Math.min(1000, now-lastTick);
+                JSONObject track = current();
+                long length = player.getDuration();
+                if (track != null && !reported && (heard >= 30000 || (length>0 && heard >= length/2))) {
+                    reported = true;
+                    api.request("POST","tracks/"+track.optLong("id")+"/played",
+                        OndaApi.body("seconds",heard/1000.0), result -> {}, (code,msg) -> {});
+                }
+            }
+            lastTick = now;
+            main.postDelayed(this, 500);
+        }
+    };
+
+    void sleep(int minutes) {
+        sleepUntil = minutes > 0 ? SystemClock.elapsedRealtime() + minutes*60000L : 0;
+        if (player != null) player.setVolume(1);
+    }
+
+    void connect(OndaApi connection) {
+        if (api == connection && player != null) return;
+        reset();
+        api = connection;
+        OkHttpDataSource.Factory source = new OkHttpDataSource.Factory(api.client);
+        player = new ExoPlayer.Builder(this)
+            .setMediaSourceFactory(new DefaultMediaSourceFactory(source))
+            .setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
+            .build();
+        player.addListener(new Player.Listener() {
+            @Override public void onMediaItemTransition(MediaItem item, int reason) {
+                heard = 0;
+                reported = false;
+                lastTick = SystemClock.elapsedRealtime();
+                JSONObject t = current();
+                if (t == null) { hasTrack = false; shutdown(); return; }
+                dismissed = false;
+                setMetadata(field(t,"title"),field(t,"artist"),field(t,"album"),
+                    api.cover(t,false),(long)(t.optDouble("duration",0)*1000));
+            }
+
+            @Override public void onEvents(Player p, Player.Events events) {
+                if (player != p) return;
+                if (current() != null) setState(active(),p.getCurrentPosition(),p.getDuration());
+                if (observer != null) observer.changed();
+            }
+
+            @Override public void onPlayerError(PlaybackException error) {
+                if (observer != null) observer.failed("No se pudo reproducir. Comprueba la red y tu sesión.");
+            }
+        });
+        main.post(tick);
+    }
+
+    void reset() {
+        main.removeCallbacks(tick);
+        if (player != null) {
+            ExoPlayer old = player;
+            player = null;
+            old.release();
+        }
+        api = null;
+        hasTrack = false;
+        sleepUntil = 0;
+        artUrl = "";
+        art = null;
+        shutdown();
+    }
+
+    boolean active() {
+        return player != null && player.getPlayWhenReady() &&
+            player.getPlaybackState() != Player.STATE_ENDED && player.getPlaybackState() != Player.STATE_IDLE;
+    }
+
+    JSONObject at(int index) {
+        if (player == null || index<0 || index>=player.getMediaItemCount()) return null;
+        MediaItem.LocalConfiguration config = player.getMediaItemAt(index).localConfiguration;
+        return config == null ? null : (JSONObject) config.tag;
+    }
+
+    JSONObject current() { return player == null ? null : at(player.getCurrentMediaItemIndex()); }
+
+    private MediaItem item(JSONObject track) {
+        String id = field(track,"id");
+        return new MediaItem.Builder().setUri(api.base+"/api/tracks/"+id+"/stream")
+            .setMediaId(id).setTag(track).build();
+    }
+
+    void play(List<JSONObject> tracks, int index) {
+        if (player == null || tracks.isEmpty()) return;
+        startService(new Intent(this,PlaybackService.class));
+        List<MediaItem> items = new ArrayList<>();
+        for (JSONObject track : tracks) items.add(item(track));
+        player.setMediaItems(items,index,0);
+        player.prepare();
+        player.play();
+    }
+
+    void enqueue(JSONObject track, boolean next) {
+        if (current()==null) { play(java.util.Collections.singletonList(track),0); return; }
+        player.addMediaItem(next ? player.getCurrentMediaItemIndex()+1 : player.getMediaItemCount(), item(track));
+    }
+
+    void command(String action, long value) {
+        if (current()==null) return;
+        switch (action) {
+            case "play":
+                if (player.getPlaybackState()==Player.STATE_IDLE) player.prepare();
+                if (player.getPlaybackState()==Player.STATE_ENDED) player.seekTo(0,0);
+                player.play();
+                break;
+            case "pause": player.pause(); break;
+            case "prev": player.seekToPrevious(); break;
+            case "next":
+                if (player.hasNextMediaItem()) player.seekToNextMediaItem();
+                else player.seekTo(0,0);
+                break;
+            case "seek": player.seekTo(value); break;
+        }
+    }
 
     void setMetadata(String title, String artist, String album, String artworkUrl, long durationMs) {
         this.title = title == null ? "" : title;
@@ -217,11 +360,11 @@ public class PlaybackService extends Service {
     // ------------------------------------------------------------ acciones de la notificación
 
     void handleAction(String action) {
-        if (ACTION_TOGGLE.equals(action)) MainActivity.command(playing ? "pause" : "play", 0);
-        else if (ACTION_NEXT.equals(action)) MainActivity.command("next", 0);
-        else if (ACTION_PREV.equals(action)) MainActivity.command("prev", 0);
+        if (ACTION_TOGGLE.equals(action)) command(playing ? "pause" : "play", 0);
+        else if (ACTION_NEXT.equals(action)) command("next", 0);
+        else if (ACTION_PREV.equals(action)) command("prev", 0);
         else if (ACTION_CLOSE.equals(action)) {
-            MainActivity.command("pause", 0);
+            command("pause", 0);
             dismissed = true;
             shutdown();
         }
@@ -347,11 +490,11 @@ public class PlaybackService extends Service {
     /** Descarga la carátula con la cookie de sesión de la app (el servidor puede pedir contraseña). */
     private void loadArtwork(String url) {
         if (url.isEmpty()) return;
-        String cookie = CookieManager.getInstance().getCookie(url);
+        OndaApi connection = api;
         artLoader.execute(() -> {
-            Bitmap bmp = download(url, cookie);
+            Bitmap bmp = download(url, connection);
             main.post(() -> {
-                if (!url.equals(artUrl) || bmp == null) return;
+                if (api != connection || !url.equals(artUrl) || bmp == null) return;
                 art = bmp;
                 publishMetadata();
                 updateNotification();
@@ -359,21 +502,10 @@ public class PlaybackService extends Service {
         });
     }
 
-    private static Bitmap download(String url, String cookie) {
-        HttpURLConnection c = null;
-        try {
-            c = (HttpURLConnection) new URL(url).openConnection();
-            c.setConnectTimeout(10000);
-            c.setReadTimeout(15000);
-            if (cookie != null) c.setRequestProperty("Cookie", cookie);
-            if (c.getResponseCode() != 200) return null;
-            ByteArrayOutputStream buf = new ByteArrayOutputStream();
-            try (InputStream in = c.getInputStream()) {
-                byte[] chunk = new byte[16384];
-                int n;
-                while ((n = in.read(chunk)) > 0) buf.write(chunk, 0, n);
-            }
-            byte[] data = buf.toByteArray();
+    private static Bitmap download(String url, OndaApi api) {
+        try (okhttp3.Response r = api.client.newCall(new okhttp3.Request.Builder().url(url).build()).execute()) {
+            if (!r.isSuccessful()) return null;
+            byte[] data = r.body().bytes();
             BitmapFactory.Options o = new BitmapFactory.Options();
             o.inJustDecodeBounds = true;
             BitmapFactory.decodeByteArray(data, 0, data.length, o);
@@ -384,8 +516,6 @@ public class PlaybackService extends Service {
             return BitmapFactory.decodeByteArray(data, 0, data.length, o);
         } catch (Exception e) {
             return null;
-        } finally {
-            if (c != null) c.disconnect();
         }
     }
 }
